@@ -9,7 +9,7 @@ describe("scanOutputExcludes", () => {
   it("excludes the scan's own outputs when writing to the repo root", () => {
     const globs = scanOutputExcludes("/repo", "/repo/dataflow.json");
     expect(globs).toEqual(
-      expect.arrayContaining(["dataflow.json", "facts.json", "data-items/**", "graphify.json", "answers.json", "briefs/**", "evidence/**"]),
+      expect.arrayContaining(["dataflow.json", "facts.json", "threat-model.json", "threat-model.unreadable.json", "data-items/**", "graphify.json", "answers.json", "briefs/**", "evidence/**"]),
     );
     // Output of CLI 0.0.26 and earlier is still kept out of a rescan.
     expect(globs).toEqual(expect.arrayContaining(["ocsf-discoveries/**", "graphify-out/**", "dataparade-graph.json"]));

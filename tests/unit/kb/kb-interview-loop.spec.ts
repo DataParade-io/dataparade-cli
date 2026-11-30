@@ -15,7 +15,7 @@ const REVIEWER = "dev@example.com";
 function rescan(paths: KbPaths, keepFlows = ["flow_mail", "flow_login"]) {
   const { facts, files } = sampleFacts();
   facts.dataFlows = facts.dataFlows.filter((f) => keepFlows.includes(f.id));
-  writeFactsOutput(paths, facts, new Map(files.map((file) => [`data-items/${file.name}.json`, file])));
+  writeFactsOutput(paths, facts, new Map(files.map((file) => [facts.dataItems.find((item) => item.id === file.id)!.file, file])));
 }
 
 describe("live interview loop: brief → land → project", () => {
@@ -55,7 +55,7 @@ describe("live interview loop: brief → land → project", () => {
     const sendgrid = { kind: "component" as const, key: "app:<unsectioned>|third_party||src/mail.ts|sendgrid", parts: { name: "sendgrid" } };
     facts.dataFlows = facts.dataFlows.map((f) => (f.id === "flow_mail" ? { ...f, identity: mail } : f));
     facts.components = facts.components.map((c) => (c.id === "cmp_mail" ? { ...c, identity: sendgrid } : c));
-    writeFactsOutput(paths, facts, new Map(files.map((file) => [`data-items/${file.name}.json`, file])));
+    writeFactsOutput(paths, facts, new Map(files.map((file) => [facts.dataItems.find((item) => item.id === file.id)!.file, file])));
 
     const { brief, sha } = writeKbBrief(paths);
     const flow = brief.flows.find((f) => f.id === "flow_mail")!;
@@ -197,7 +197,7 @@ describe("live interview loop: brief → land → project", () => {
     });
 
     it("reads a JSON value for lists", () => {
-      review({ target: "data_item:email", property: "labels", value: '["contact","pii"]' });
+      review({ target: "data_item:pd:EmailAddress", property: "labels", value: '["contact","pii"]' });
       expect(loadKbState(paths).applied.facts.dataItems[0].labels).toEqual(["contact", "pii"]);
     });
 

@@ -8,6 +8,8 @@ import path from "path";
 const SCAN_OUTPUT_ENTRIES = [
   "dataflow.json",
   "facts.json",
+  "threat-model.json",
+  "threat-model.unreadable.json",
   "sensitive-findings.json",
   "data-items/**",
   "graphify.json",

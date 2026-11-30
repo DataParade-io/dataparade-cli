@@ -48,17 +48,17 @@ describe("applyAnswers", () => {
 
     it("sets a data item in facts.json and in its file, and a group in both", () => {
       const state = applyAnswers(facts, files, [
-        answer({ factId: "data_item:email", action: "set", property: "labels", value: ["contact", "pii"] }),
-        answer({ factId: "group:email:staff", action: "set", property: "label", value: "employees" }),
+        answer({ factId: "data_item:pd:EmailAddress", action: "set", property: "labels", value: ["contact", "pii"] }),
+        answer({ factId: "group:pd:EmailAddress:staff", action: "set", property: "label", value: "employees" }),
       ]);
       expect(state.facts.dataItems[0].labels).toEqual(["contact", "pii"]);
       expect(state.dataItemFiles[0].labels).toEqual(["contact", "pii"]);
-      expect(state.facts.dataItems[0].groups.find((g) => g.id === "group:email:staff")?.label).toBe("employees");
-      expect(state.dataItemFiles[0].groups.find((g) => g.id === "group:email:staff")?.label).toBe("employees");
+      expect(state.facts.dataItems[0].groups.find((g) => g.id === "group:pd:EmailAddress:staff")?.label).toBe("employees");
+      expect(state.dataItemFiles[0].groups.find((g) => g.id === "group:pd:EmailAddress:staff")?.label).toBe("employees");
     });
 
     it("sets a property of an occurrence", () => {
-      const state = applyAnswers(facts, files, [answer({ factId: "occurrence:email:src/a.ts:3", action: "set", property: "labels", value: ["verified"] })]);
+      const state = applyAnswers(facts, files, [answer({ factId: "occurrence:pd:EmailAddress:src/a.ts:3", action: "set", property: "labels", value: ["verified"] })]);
       expect(state.dataItemFiles[0].occurrences[0].labels).toEqual(["verified"]);
     });
 
@@ -92,39 +92,39 @@ describe("applyAnswers", () => {
       const state = applyAnswers(facts, files, [answer({ factId: "cmp_mail", action: "remove" })]);
       expect(state.facts.components.map((c) => c.id)).toEqual(["cmp_api", "cmp_user"]);
       expect(state.facts.dataFlows.map((f) => f.id)).toEqual(["flow_login"]);
-      const staff = state.facts.dataItems[0].groups.find((g) => g.id === "group:email:staff");
+      const staff = state.facts.dataItems[0].groups.find((g) => g.id === "group:pd:EmailAddress:staff");
       expect(staff?.handledBy).toEqual(["cmp_api"]);
-      expect(state.dataItemFiles[0].groups.find((g) => g.id === "group:email:staff")?.handledBy).toEqual(["cmp_api"]);
+      expect(state.dataItemFiles[0].groups.find((g) => g.id === "group:pd:EmailAddress:staff")?.handledBy).toEqual(["cmp_api"]);
       expect(state.facts.relations).toEqual([]);
     });
 
     it("drops a data item with its occurrences, its file and its entry in facts.json", () => {
-      const state = applyAnswers(facts, files, [answer({ factId: "data_item:email", action: "remove" })]);
-      expect(state.facts.dataItems.map((i) => i.id)).toEqual(["data_item:phone"]);
-      expect(state.dataItemFiles.map((f) => f.id)).toEqual(["data_item:phone"]);
-      expect(state.facts.relations.some((r) => r.source.startsWith("group:email"))).toBe(false);
+      const state = applyAnswers(facts, files, [answer({ factId: "data_item:pd:EmailAddress", action: "remove" })]);
+      expect(state.facts.dataItems.map((i) => i.id)).toEqual(["data_item:pd:TelephoneNumber"]);
+      expect(state.dataItemFiles.map((f) => f.id)).toEqual(["data_item:pd:TelephoneNumber"]);
+      expect(state.facts.relations.some((r) => r.source.startsWith("group:pd:EmailAddress"))).toBe(false);
     });
 
     it("drops a group with its occurrences and fixes the counts", () => {
-      const state = applyAnswers(facts, files, [answer({ factId: "group:email:customer", action: "remove" })]);
-      expect(state.dataItemFiles[0].occurrences.map((o) => o.id)).toEqual(["occurrence:email:src/c.ts:1"]);
+      const state = applyAnswers(facts, files, [answer({ factId: "group:pd:EmailAddress:customer", action: "remove" })]);
+      expect(state.dataItemFiles[0].occurrences.map((o) => o.id)).toEqual(["occurrence:pd:EmailAddress:src/c.ts:1"]);
       expect(state.facts.dataItems[0].occurrenceCount).toBe(1);
-      expect(state.facts.dataItems[0].groups.map((g) => g.id)).toEqual(["group:email:staff"]);
+      expect(state.facts.dataItems[0].groups.map((g) => g.id)).toEqual(["group:pd:EmailAddress:staff"]);
     });
 
     it("drops one occurrence and fixes the counts", () => {
-      const state = applyAnswers(facts, files, [answer({ factId: "occurrence:email:src/a.ts:3", action: "remove" })]);
+      const state = applyAnswers(facts, files, [answer({ factId: "occurrence:pd:EmailAddress:src/a.ts:3", action: "remove" })]);
       expect(state.dataItemFiles[0].occurrences).toHaveLength(2);
       expect(state.facts.dataItems[0].occurrenceCount).toBe(2);
-      expect(state.facts.dataItems[0].groups.find((g) => g.id === "group:email:customer")?.occurrenceCount).toBe(1);
-      expect(state.dataItemFiles[0].groups.find((g) => g.id === "group:email:customer")?.occurrenceCount).toBe(1);
+      expect(state.facts.dataItems[0].groups.find((g) => g.id === "group:pd:EmailAddress:customer")?.occurrenceCount).toBe(1);
+      expect(state.dataItemFiles[0].groups.find((g) => g.id === "group:pd:EmailAddress:customer")?.occurrenceCount).toBe(1);
     });
 
     it("is final: a later set about a removed Fact is ignored, also through its parent", () => {
       const state = applyAnswers(facts, files, [
-        answer({ factId: "data_item:phone", action: "remove" }),
-        answer({ factId: "data_item:phone", action: "set", property: "labels", value: ["x"] }),
-        answer({ factId: "occurrence:phone:src/a.ts:7", action: "set", property: "labels", value: ["x"] }),
+        answer({ factId: "data_item:pd:TelephoneNumber", action: "remove" }),
+        answer({ factId: "data_item:pd:TelephoneNumber", action: "set", property: "labels", value: ["x"] }),
+        answer({ factId: "occurrence:pd:TelephoneNumber:src/a.ts:7", action: "set", property: "labels", value: ["x"] }),
       ]);
       expect(state.ignored).toHaveLength(2);
       expect(state.applied).toHaveLength(1);

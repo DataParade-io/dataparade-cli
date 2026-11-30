@@ -12,11 +12,12 @@ import {
   buildScanHierarchy,
   prepareScanKnowledge,
   writeScanFacts,
+  writeScanThreatModel,
 } from './output/write-scan-knowledge';
 import { DEFAULT_DATAFLOW_OUTPUT, resolveOutputLayout } from './facts/layout';
 import { registerKbCommands } from './kb/register-kb-commands';
 import { registerDiffCommand } from './diff/register-diff-command';
-import { buildScanStamps, findCliPackageRoot, readGitStamps, scannerBuildInfo } from './facts/scan-stamps';
+import { buildScanStamps, findCliPackageRoot, readGitBranch, readGitStamps, scannerBuildInfo } from './facts/scan-stamps';
 import { registerExportCommands } from './export/register-export-commands';
 import { scanOutputExcludes } from './output/scan-output-excludes';
 import {
@@ -464,6 +465,7 @@ function createProgram(): Command {
             pathModule.dirname(pathModule.resolve(process.cwd(), options.output ?? DEFAULT_DATAFLOW_OUTPUT)),
             parsedGitContext?.commitSha
           );
+          const gitBranch = readGitBranch(scanEntry.scanRootDir);
 
           const [
             { createDefaultScanConfiguration },
@@ -885,7 +887,7 @@ function createProgram(): Command {
                 hierarchy,
               });
 
-              writeScanFacts(layout, {
+              const builtScanFacts = writeScanFacts(layout, {
                 knowledge,
                 scanRoot: scanEntry.scanRootDir,
                 projectName: resolvedProjectName,
@@ -900,7 +902,14 @@ function createProgram(): Command {
                   structureGraph: Boolean(knowledge.result.structureGraph),
                   git: gitStamps,
                 }),
+                gitBranch,
               });
+              const threatModelCarryForward = writeScanThreatModel(layout, builtScanFacts.facts);
+              if (threatModelCarryForward.unmatchedCount > 0) {
+                ui.warn(
+                  `${threatModelCarryForward.unmatchedCount} person-set threat status(es) no longer match a threat; they are kept under unmatchedPersonSetStatuses in threat-model.json.`
+                );
+              }
               if (options.sensitiveScan !== false) {
                 ui.sensitiveScanMessage('Scanning for sensitive information with LeftBlock');
               }
@@ -926,7 +935,7 @@ function createProgram(): Command {
               }
 
               console.log(
-                `[scan] facts.json and data-items/ written to ${layout.dir}`
+                `[scan] facts.json, threat-model.json and data-items/ written to ${layout.dir}`
               );
               const skipAutoUpload =
                 Boolean(options.skipAutoUpload) ||
@@ -987,7 +996,7 @@ function createProgram(): Command {
                   );
                 }
               }
-              ui.finish();
+              ui.finish({ scanDurationMs: scanResult.scanDurationMs });
             } catch (dataflowError) {
               reportedFailure = {
                 code: 'dataflow_write_failed',

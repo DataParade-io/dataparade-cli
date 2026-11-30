@@ -10,11 +10,11 @@ describe("OCSF discovery files for long ids", () => {
   it("keeps file names under the filesystem limit and loads every record back", () => {
     const scanPath = `/Users/someone/${"deeply-nested-checkout/".repeat(8)}repo`;
     const occurrence = {
-      id: `occurrence:phone_number:${"app/actions/contact/".repeat(4)}identify_action.rb:13`,
+      id: `occurrence:pd:TelephoneNumber:${"app/actions/contact/".repeat(4)}identify_action.rb:13`,
       filePath: "app/actions/contact/identify_action.rb",
       startLine: 13,
       endLine: 13,
-      labels: ["phone_number"],
+      labels: ["pd:TelephoneNumber"],
     };
     const records = landScanDiscoveryToOcsfRecords(
       {
@@ -22,7 +22,7 @@ describe("OCSF discovery files for long ids", () => {
         components: [],
         dataFlows: [],
         occurrences: [occurrence],
-        dataItems: [{ id: "data_item:phone_number", occurrenceIds: [occurrence.id], labels: ["phone_number"] }],
+        dataItems: [{ id: "data_item:pd:TelephoneNumber", occurrenceIds: [occurrence.id], labels: ["pd:TelephoneNumber"] }],
       },
       { assertedAt: "2026-10-05T00:00:00.000Z" },
     );

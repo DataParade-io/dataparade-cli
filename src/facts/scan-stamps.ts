@@ -171,6 +171,31 @@ export function readGitStamps(scanRoot: string, outputDir: string | null, fallba
   }
 }
 
+/**
+ * The checked-out branch of the repository containing `scanRoot` (DATAP-925). A detached HEAD,
+ * as in most CI checkouts, falls back to the CI's branch variable (`GITHUB_HEAD_REF` for a pull
+ * request, then `GITHUB_REF_NAME` when `GITHUB_REF_TYPE` is `branch`, then `CI_COMMIT_REF_NAME`
+ * on GitLab). Null outside Git and when no branch is known.
+ */
+export function readGitBranch(scanRoot: string, environment: NodeJS.ProcessEnv = process.env): string | null {
+  const branchFromContinuousIntegration = (): string | null => {
+    const pullRequestHeadBranch = environment.GITHUB_HEAD_REF?.trim();
+    if (pullRequestHeadBranch) return pullRequestHeadBranch;
+    const githubRefName = environment.GITHUB_REF_NAME?.trim();
+    if (githubRefName && environment.GITHUB_REF_TYPE === "branch") return githubRefName;
+    const gitlabRefName = environment.CI_COMMIT_REF_NAME?.trim();
+    if (gitlabRefName && !environment.CI_COMMIT_TAG) return gitlabRefName;
+    return null;
+  };
+  try {
+    const checkedOutBranch = git(scanRoot, ["rev-parse", "--abbrev-ref", "HEAD"]);
+    if (checkedOutBranch && checkedOutBranch !== "HEAD") return checkedOutBranch;
+    return branchFromContinuousIntegration();
+  } catch {
+    return null;
+  }
+}
+
 export function buildScanStamps(input: {
   cliVersion: string;
   scanner: { scannerCommit: string; catalogHash: string };

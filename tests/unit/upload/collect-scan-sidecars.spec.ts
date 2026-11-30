@@ -20,23 +20,26 @@ describe('collectScanUploadFiles', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  it('sends facts.json, the data item files, graphify.json and answers.json, in that order', () => {
+  it('sends facts.json, the data item files, graphify.json, answers.json and threat-model.json, in that order', () => {
     fs.writeFileSync(path.join(dir, 'facts.json'), '{"schemaVersion":1}');
     fs.mkdirSync(path.join(dir, 'data-items'));
-    fs.writeFileSync(path.join(dir, 'data-items', 'phone.json'), '{"id":"data_item:phone"}');
-    fs.writeFileSync(path.join(dir, 'data-items', 'email.json'), '{"id":"data_item:email"}');
+    fs.writeFileSync(path.join(dir, 'data-items', 'pd-telephonenumber.json'), '{"id":"data_item:pd:TelephoneNumber"}');
+    fs.writeFileSync(path.join(dir, 'data-items', 'pd-emailaddress.json'), '{"id":"data_item:pd:EmailAddress"}');
     fs.writeFileSync(path.join(dir, 'graphify.json'), '{"nodes":[]}');
     fs.writeFileSync(path.join(dir, 'answers.json'), '{"schemaVersion":1,"answers":[]}');
+    fs.writeFileSync(path.join(dir, 'threat-model.json'), '{"schemaVersion":1,"threats":[]}');
+    fs.writeFileSync(path.join(dir, 'threat-model.unreadable.json'), '{"schemaVersion":1,"threats":[]}');
     fs.writeFileSync(path.join(dir, 'sensitive-findings.json'), '{"schemaVersion":1,"findings":[]}');
 
     const files = collectScanUploadFiles(path.join(dir, 'dataflow.json'));
 
     expect(files.map((file) => file.relativePath)).toEqual([
       'facts.json',
-      'data-items/email.json',
-      'data-items/phone.json',
+      'data-items/pd-emailaddress.json',
+      'data-items/pd-telephonenumber.json',
       'graphify.json',
       'answers.json',
+      'threat-model.json',
     ]);
     expect(files[0].content).toBe('{"schemaVersion":1}');
   });

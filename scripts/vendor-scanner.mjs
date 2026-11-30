@@ -28,7 +28,8 @@ function scannerCommit(cliPkg) {
   const commit = spec.split("#")[1];
   if (!/^[0-9a-f]{40}$/.test(commit ?? "")) throw new Error(`Cannot read the scanner commit from "${spec}".`);
   const installed = resolveScannerRoot();
-  if (!installed.includes(commit.slice(0, 16))) {
+  // pnpm shortens the store folder name; it can keep as few as 10 characters of the commit.
+  if (!installed.includes(commit.slice(0, 10))) {
     throw new Error(`The installed scanner (${installed}) is not the pinned commit ${commit}; run pnpm install.`);
   }
   return commit;

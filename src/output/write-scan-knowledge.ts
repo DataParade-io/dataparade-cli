@@ -4,6 +4,7 @@
  *   facts.json          Facts from this scan, replaced on every scan
  *   data-items/*.json   one file per data item, with its occurrences
  *   graphify.json       Graphify's code-structure graph (graph.json, renamed)
+ *   threat-model.json   STRIDE threats per element; person-set statuses are carried forward
  *
  * Graphify (https://github.com/Graphify-Labs/graphify) maps the code; the scanner's
  * knowledge graph links Facts to those code nodes. The graph is built in memory and only
@@ -25,7 +26,16 @@ import { buildFacts } from '../facts/build-facts';
 import { writeFactsOutput } from '../facts/io';
 import type { OutputLayout } from '../facts/layout';
 import { buildDataflowHierarchy, type DataflowHierarchy } from './c4-hierarchy';
-import type { ScanStamps } from "../facts/schema";
+import type { FactsFile, ScanStamps } from "../facts/schema";
+import { buildThreatModel } from '../threat-model/build-threat-model';
+import {
+  carryForwardPersonSetStatuses,
+  type PersonSetStatusCarryForwardResult,
+} from '../threat-model/carry-forward-person-set-statuses';
+import {
+  readPreviousThreatModelForCarryForward,
+  writeThreatModel,
+} from '../threat-model/io';
 
 function warn(message: string): void {
   console.warn(`[scan] ${message}`);
@@ -136,6 +146,7 @@ export interface WriteScanFactsOptions {
   scannerVersion: string;
   scannedAt?: string;
   stamps?: ScanStamps;
+  gitBranch?: string | null;
 }
 
 /** Write facts.json and data-items/. answers.json is not touched. */
@@ -152,7 +163,32 @@ export function writeScanFacts(
     scannerVersion: options.scannerVersion,
     scannedAt: options.scannedAt,
     stamps: options.stamps,
+    gitBranch: options.gitBranch,
   });
   writeFactsOutput(layout, built.facts, built.dataItemFiles);
   return built;
+}
+
+/** Write threat-model.json from the Facts, keeping the statuses people set in the previous file. */
+export function writeScanThreatModel(
+  layout: OutputLayout,
+  facts: FactsFile
+): PersonSetStatusCarryForwardResult {
+  const previousThreatModelRead = readPreviousThreatModelForCarryForward(layout);
+  if (previousThreatModelRead.outcome === 'unreadable') {
+    const whereThePreviousFileWasKept = previousThreatModelRead.unreadableCopyPath
+      ? ` The previous file was kept at ${previousThreatModelRead.unreadableCopyPath}.`
+      : '';
+    warn(
+      `warning: the previous threat-model.json could not be read (${previousThreatModelRead.reason}); person-set statuses were not carried forward.${whereThePreviousFileWasKept}`
+    );
+  }
+  const carryForwardResult = carryForwardPersonSetStatuses(
+    buildThreatModel(facts),
+    previousThreatModelRead.outcome === 'read'
+      ? previousThreatModelRead.threatModel
+      : undefined
+  );
+  writeThreatModel(layout, carryForwardResult.threatModel);
+  return carryForwardResult;
 }

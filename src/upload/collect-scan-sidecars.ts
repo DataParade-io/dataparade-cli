@@ -6,6 +6,7 @@ import {
   DATA_ITEMS_DIRNAME,
   FACTS_BASENAME,
   GRAPHIFY_BASENAME,
+  THREAT_MODEL_BASENAME,
   layoutForDir,
 } from '../facts/layout';
 
@@ -34,7 +35,8 @@ function isJsonObject(text: string): boolean {
 
 /**
  * The scan files to upload after dataflow.json: facts.json, every data-items/*.json,
- * graphify.json, and answers.json. A file that is missing or is not a JSON object is left out.
+ * graphify.json, answers.json and threat-model.json (DATAP-922). A file that is missing or is not
+ * a JSON object is left out. threat-model.unreadable.json is never sent.
  */
 export function collectScanUploadFiles(
   dataflowFilePath: string
@@ -65,5 +67,6 @@ export function collectScanUploadFiles(
 
   add(GRAPHIFY_BASENAME, layout.graphifyPath);
   add(ANSWERS_BASENAME, layout.answersPath);
+  add(THREAT_MODEL_BASENAME, layout.threatModelPath);
   return files;
 }

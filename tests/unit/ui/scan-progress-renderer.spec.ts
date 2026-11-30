@@ -15,6 +15,7 @@ jest.mock('@clack/prompts', () => {
       message: jest.fn(),
       success: jest.fn(),
       step: jest.fn(),
+      info: jest.fn(),
       warn: jest.fn(),
       error: jest.fn(),
     },
@@ -24,6 +25,7 @@ jest.mock('@clack/prompts', () => {
 import {
   createScanProgressRenderer,
   formatPreviewLink,
+  formatScanDuration,
   hasAnsi,
   stripAnsi,
 } from '../../../src/ui/scan-progress-renderer';
@@ -148,6 +150,74 @@ describe('ScanProgressRenderer', () => {
     expect(hasAnsi(colored)).toBe(true);
     // No underline (SGR 4): it reads as broken next to the terminal's own link styling.
     expect(colored).not.toMatch(/\[[0-9;]*\b4\b[0-9;]*m/);
+  });
+
+  it('formats scan duration like the web preview summary', () => {
+    expect(formatScanDuration(3200)).toBe('Scan duration: 3.2s');
+    expect(formatScanDuration(0)).toBe('Scan duration: 0.0s');
+    expect(formatScanDuration(-1)).toBeUndefined();
+    expect(formatScanDuration(Number.NaN)).toBeUndefined();
+  });
+
+  it('plain finish prints scan duration before What to do next', async () => {
+    const { lines, writeLine } = captureLines();
+    const ui = await createScanProgressRenderer({
+      isTTY: false,
+      noColor: true,
+      writeLine,
+    });
+    ui.onWroteDataflow('/tmp/out.json');
+    ui.finish({ scanDurationMs: 3200 });
+
+    const joined = lines.join('\n');
+    expect(joined).toContain('Scan duration: 3.2s');
+    expect(joined.indexOf('Scan duration: 3.2s')).toBeLessThan(
+      joined.indexOf('What to do next')
+    );
+  });
+
+  it('plain finish omits scan duration when not provided', async () => {
+    const { lines, writeLine } = captureLines();
+    const ui = await createScanProgressRenderer({
+      isTTY: false,
+      noColor: true,
+      writeLine,
+    });
+    ui.finish();
+
+    expect(lines.join('\n')).not.toContain('Scan duration:');
+  });
+
+  it('plain finish still prints duration when upload failed', async () => {
+    const { lines, writeLine } = captureLines();
+    const ui = await createScanProgressRenderer({
+      isTTY: false,
+      noColor: true,
+      writeLine,
+    });
+    ui.onUploadFailed({
+      reason: 'network error',
+      retryCommand: 'dataparade upload .dataparade/dataflow.json',
+    });
+    ui.finish({ scanDurationMs: 1500 });
+
+    const joined = lines.join('\n');
+    expect(joined).toContain('Scan duration: 1.5s');
+    expect(joined).toContain('Scan finished. The upload did not complete.');
+  });
+
+  it('TTY finish prints scan duration via Clack info', async () => {
+    const { writeLine } = captureLines();
+    const ui = await createScanProgressRenderer({
+      isTTY: true,
+      noColor: false,
+      writeLine,
+      prompts,
+    });
+    ui.finish({ scanDurationMs: 3200 });
+
+    expect(prompts.log.info).toHaveBeenCalledWith('Scan duration: 3.2s');
+    expect(prompts.log.step).toHaveBeenCalledWith('What to do next');
   });
 
   it('TTY finish prints What to do next without a wrapping box', async () => {

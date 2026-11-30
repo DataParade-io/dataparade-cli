@@ -37,6 +37,8 @@ export interface BuildFactsInput {
   scannedAt?: string;
   /** Scan stamps (DATAP-876); left out of facts.json when not given. */
   stamps?: ScanStamps;
+  /** The checked-out Git branch (DATAP-925); left out of facts.json when not given. */
+  gitBranch?: string | null;
 }
 
 export interface BuiltFacts {
@@ -155,9 +157,22 @@ export function buildFacts(input: BuildFactsInput): BuiltFacts {
     targetComponentId: scrub(f.targetComponentId),
     type: f.type,
     ...(f.targetScope !== undefined ? { targetScope: f.targetScope } : {}),
+    ...(f.dataCategories !== undefined ? { dataCategories: [...f.dataCategories].sort() } : {}),
     confidence: f.confidence,
     sourceLocations: locations(f.sourceLocations ?? (f.sourceLocation ? [f.sourceLocation] : [])),
     codeRefs: refsFor(scrub(f.id)),
+    ...(f.authentication
+      ? {
+          authentication: {
+            status: f.authentication.status,
+            kinds: [...f.authentication.kinds],
+            evidence: f.authentication.evidence.map((e) => ({ kind: e.kind, filePath: scrub(e.filePath), line: e.line })),
+          },
+        }
+      : {}),
+    ...(f.controls
+      ? { controls: f.controls.map((e) => ({ control: e.control, effect: e.effect, filePath: scrub(e.filePath), line: e.line })) }
+      : {}),
   }));
 
   // Data items.
@@ -244,6 +259,7 @@ export function buildFacts(input: BuildFactsInput): BuiltFacts {
         cliVersion: input.cliVersion,
         scannerVersion: input.scannerVersion,
         ...(input.stamps ? { stamps: input.stamps } : {}),
+        ...(input.gitBranch !== undefined ? { gitBranch: input.gitBranch } : {}),
       },
       components: byId(components),
       dataFlows: byId(dataFlows),

@@ -463,8 +463,8 @@ describe("buildThirdPartyDataFlowSummary", () => {
     const entry = summary.entries[0];
     expect(entry).toBeDefined();
     const labels = entry?.dataShared.map((x) => x.labels).flat() ?? [];
-    expect(labels).toContain("first_name");
-    expect(labels).toContain("last_name");
+    expect(labels).toContain("dpx:FirstName");
+    expect(labels).toContain("dpx:LastName");
   });
 
   it("does not detect passport_number from Passport auth framework names", () => {
@@ -549,7 +549,7 @@ describe("buildThirdPartyDataFlowSummary", () => {
     const entry = summary.entries[0];
     expect(entry).toBeDefined();
     const labels = entry?.dataShared.map((x) => x.labels).flat() ?? [];
-    expect(labels).not.toContain("address");
+    expect(labels).not.toContain("pd:PhysicalAddress");
   });
 
   it("does not classify OAuth state parameter as profile address", () => {
@@ -591,7 +591,7 @@ describe("buildThirdPartyDataFlowSummary", () => {
     const entry = summary.entries[0];
     expect(entry).toBeDefined();
     const labels = entry?.dataShared.map((x) => x.labels).flat() ?? [];
-    expect(labels).not.toContain("address");
+    expect(labels).not.toContain("pd:PhysicalAddress");
   });
 
   it("derives dataShared from provider evidence reasons when scan signals are missing", () => {
@@ -713,7 +713,7 @@ describe("buildThirdPartyDataFlowSummary", () => {
     const entry = summary.entries[0];
     expect(entry).toBeDefined();
     const labels = entry?.dataShared.map((x) => x.labels).flat() ?? [];
-    expect(labels).not.toContain("address");
+    expect(labels).not.toContain("pd:PhysicalAddress");
   });
 
   it("attributes shared prompt assembly to all AI providers in the same handler file", () => {

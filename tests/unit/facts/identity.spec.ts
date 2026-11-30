@@ -156,6 +156,20 @@ describe("data item and group identities", () => {
     expect(dataItemIdentity("Credit Card")).toEqual({ kind: "dataItem", key: "Credit Card", parts: { name: "Credit Card" } });
   });
 
+  it("splits group ids whose data item is a DPV CURIE at the end of the type, not its first colon (DATAP-947)", () => {
+    expect(dataItemIdentity("pd:EmailAddress")).toEqual({ kind: "dataItem", key: "pd:EmailAddress", parts: { name: "pd:EmailAddress" } });
+    expect(groupIdentity("pd:EmailAddress", "pd:EmailAddress:customer")).toEqual({
+      kind: "group",
+      key: "pd:EmailAddress:customer",
+      parts: { dataItem: "pd:EmailAddress", qualifier: "customer" },
+    });
+    expect(groupIdentity("pd:EmailAddress", "pd:EmailAddress@src/a.js:12#email")).toEqual({
+      kind: "group",
+      key: "pd:EmailAddress@src/a.js#email",
+      parts: { dataItem: "pd:EmailAddress", declarationFile: "src/a.js", declarationName: "email" },
+    });
+  });
+
   it("splits group ids into the data item and the qualifier or column", () => {
     expect(groupIdentity("email", "email:customer")).toEqual({ kind: "group", key: "email:customer", parts: { dataItem: "email", qualifier: "customer" } });
     expect(groupIdentity("email", "email@contact_email")).toEqual({ kind: "group", key: "email@contact_email", parts: { dataItem: "email", column: "contact_email" } });

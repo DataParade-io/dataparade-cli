@@ -67,22 +67,23 @@ const OPERATION_RE =
 const AI_VENDOR_TOKEN_RE =
   /\b(openai|googleai|gemini|anthropic|claude|mistral|cohere|vertex|vertexai|generativeai|generativelanguage|genai)\b/i;
 
+/** Personal-data labels are W3C DPV concepts from the scanner taxonomy (DATAP-947). */
 const PATTERN_RULES: PatternRule[] = [
   {
     re: /\b(card|payment|invoice|iban|bank[_-]?account|checkout)\b/i,
     category: "financial",
-    labels: ["financial_data"],
+    labels: ["pd:Financial"],
     capabilities: ["payments"],
   },
   {
     re: /\b(patient|diagnosis|medical|health|phi)\b/i,
     category: "health",
-    labels: ["health_data"],
+    labels: ["pd:MedicalHealth"],
   },
   {
     re: /\b(user[_-]?id|customer[_-]?id|ip[_-]?address|ip)\b/i,
     category: "identifiers",
-    labels: ["user_identifier"],
+    labels: ["pd:UID"],
   },
 ];
 
@@ -449,7 +450,7 @@ function inferDataSharedFromEvidenceReasons(
     }
     if (/\b(db_password|password)\b/.test(text)) {
       const labels = labelsByCategory.get("credentials") ?? new Set<string>();
-      labels.add("user_password");
+      labels.add("pd:Password");
       labelsByCategory.set("credentials", labels);
       capabilities.add("auth");
       directionHints.add("outbound_to_third_party");

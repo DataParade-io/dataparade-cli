@@ -55,6 +55,25 @@ export const identitySchema = z.object({
   duplicateIndex: z.number().int().min(2).optional(),
 });
 
+/** Control evidence on a flow (DATAP-915). "weakens" means the line removes a control. */
+export const flowControlSchema = z.object({
+  control: z.string(),
+  effect: z.enum(["mitigates", "weakens"]),
+  filePath: z.string(),
+  line: z.number(),
+});
+
+/**
+ * Authentication evidence on a flow (DATAP-912). `none_seen` means no evidence was found
+ * in the code read, not that the flow has no authentication. Absent for flow types the
+ * scanner does not check (database queries).
+ */
+export const flowAuthenticationSchema = z.object({
+  status: z.enum(["seen", "none_seen"]),
+  kinds: z.array(z.string()),
+  evidence: z.array(z.object({ kind: z.string(), filePath: z.string(), line: z.number() })),
+});
+
 export const componentFactSchema = z.object({
   id: z.string(),
   identity: identitySchema.optional(),
@@ -73,9 +92,17 @@ export const dataFlowFactSchema = z.object({
   targetComponentId: z.string(),
   type: z.string(),
   targetScope: z.string().optional(),
+  /**
+   * Data categories the scanner observed in the code that sends the flow (DATAP-856). An empty
+   * list means none was seen; absent when the scanner did not check the flow. Not the
+   * `data_categories` interview answer, which `answers.json` holds.
+   */
+  dataCategories: z.array(z.string()).optional(),
   confidence: z.number(),
   sourceLocations: z.array(sourceLocationSchema),
   codeRefs: z.array(codeRefSchema),
+  authentication: flowAuthenticationSchema.optional(),
+  controls: z.array(flowControlSchema).optional(),
 });
 
 export const dataItemGroupSchema = z.object({
@@ -140,6 +167,12 @@ export const factsFileSchema = z.object({
     scannerVersion: z.string(),
     /** Absent in scans from CLI 0.0.32 and earlier; such scans cannot be compared. */
     stamps: scanStampsSchema.optional(),
+    /**
+     * The checked-out Git branch (DATAP-925). Information only: it is not a stamp, so two scans
+     * of one commit on different branches stay comparable. Null outside Git or on a detached
+     * HEAD without a CI branch variable; absent in scans from CLI 0.0.35 and earlier.
+     */
+    gitBranch: z.string().nullable().optional(),
   }),
   components: z.array(componentFactSchema),
   dataFlows: z.array(dataFlowFactSchema),
@@ -209,6 +242,8 @@ export type SourceLocation = z.infer<typeof sourceLocationSchema>;
 export type CodeRef = z.infer<typeof codeRefSchema>;
 export type ComponentFact = z.infer<typeof componentFactSchema>;
 export type DataFlowFact = z.infer<typeof dataFlowFactSchema>;
+export type FlowAuthentication = z.infer<typeof flowAuthenticationSchema>;
+export type FlowControl = z.infer<typeof flowControlSchema>;
 export type DataItemGroup = z.infer<typeof dataItemGroupSchema>;
 export type DataItemSummary = z.infer<typeof dataItemSummarySchema>;
 export type Relation = z.infer<typeof relationSchema>;

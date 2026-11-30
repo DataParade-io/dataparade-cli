@@ -30,20 +30,20 @@ describe("export ocsf", () => {
     const { records } = loadOcsfDiscoveriesFromDir(out);
     expect(records).toHaveLength(result.records);
     expect(slot(records, "name").sort()).toEqual(["Customer", "Sendgrid", "backend"]);
-    expect(records.some((r) => r.dataparade.asserts === "dp:scan/entity/occurrence:email:src/a.ts:3")).toBe(true);
-    expect(records.some((r) => r.dataparade.asserts === "dp:scan/entity/data_item:email")).toBe(true);
+    expect(records.some((r) => r.dataparade.asserts === "dp:scan/entity/occurrence:pd:EmailAddress:src/a.ts:3")).toBe(true);
+    expect(records.some((r) => r.dataparade.asserts === "dp:scan/entity/data_item:pd:EmailAddress")).toBe(true);
     expect(JSON.stringify(records)).not.toContain("/Users/");
   });
 
   it("exports the applied state: overrides in, removed Facts out", () => {
     landReviewAnswer(paths, { target: "cmp_mail", action: "set", property: "name", value: "SendGrid Inc", reviewer: "dev@example.com" });
-    landReviewAnswer(paths, { target: "data_item:phone", action: "remove", reviewer: "dev@example.com" });
+    landReviewAnswer(paths, { target: "data_item:pd:TelephoneNumber", action: "remove", reviewer: "dev@example.com" });
     exportOcsf(paths, out);
     const { records } = loadOcsfDiscoveriesFromDir(out);
     expect(slot(records, "name")).toContain("SendGrid Inc");
     expect(slot(records, "name")).not.toContain("Sendgrid");
     const asserted = records.map((r) => r.dataparade.asserts);
-    expect(asserted.some((a) => a.includes("phone"))).toBe(false);
+    expect(asserted.some((a) => a.includes("pd:TelephoneNumber"))).toBe(false);
   });
 
   it("exports interview answers as interview records that supersede the earlier answer", () => {

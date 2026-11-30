@@ -157,7 +157,7 @@ describe("scanResultSchema", () => {
               dataShared: [
                 {
                   category: "credentials",
-                  labels: ["user_email", "user_password"],
+                  labels: ["pd:EmailAddress", "pd:Password"],
                 },
               ],
               confidence: 0.89,

@@ -126,6 +126,7 @@ By default, a scan writes these files to `./.dataparade/`:
 | --- | --- |
 | `dataflow.json` | The diagram the web app imports: a wrapper with `schemaVersion`, `graph` (`DiagramGraphJson`: nodes, edges, viewport) and `metadata` (files scanned, duration, C4 `hierarchy`, etc.). |
 | `facts.json` | What the latest scan found: components, data flows, data items (with groups) and the links between them. Replaced on every scan. |
+| `threat-model.json` | STRIDE threat categories for each component and data flow, with the status the scan's rules give and a separate status a person can set. A rescan keeps the person-set status. |
 | `data-items/<name>.json` | One file per data item, with every place it occurs in the code. |
 | `graphify.json` | The code-structure graph from [Graphify](https://github.com/Graphify-Labs/graphify), when it is installed. |
 | `answers.json` | People's decisions (interview answers, reviews). A scan never writes or changes it. |

@@ -10,6 +10,10 @@ describe("dataItemSlugs", () => {
     expect(slugs.get("  ")).toBe("item");
     expect(slugs.get("../etc/passwd")).toBe("etc-passwd");
     for (const slug of slugs.values()) expect(slug).toMatch(/^[a-z0-9][a-z0-9._-]*$/);
+    // Scanner data item names are DPV CURIEs (DATAP-947).
+    expect(dataItemSlugs(["pd:EmailAddress", "dpx:FirstName"])).toEqual(
+      new Map([["pd:EmailAddress", "pd-emailaddress"], ["dpx:FirstName", "dpx-firstname"]]),
+    );
   });
 
   it("gives clashing names a hash of their own name, whatever the order", () => {

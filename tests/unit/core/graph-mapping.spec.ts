@@ -97,7 +97,7 @@ describe("core/pipeline/graph-mapping - DP-P0-CLI-402", () => {
           },
           method: "GET",
           endpoint: "/health",
-          dataCategories: ["personal_identifiers"],
+          dataCategories: ["pd:EmailAddress"],
           dataSubjectCategories: ["customers"],
           processingPurpose: ["service_provision"],
           actions: ["read"],
@@ -152,12 +152,13 @@ describe("core/pipeline/graph-mapping - DP-P0-CLI-402", () => {
     const properties = (edge.data as any).properties;
 
     expect(properties.engineering.transferType).toBe("api_call");
-    expect(properties.engineering.protocol).toBe("rest");
+    // A method and endpoint alone no longer set a protocol (scanner DATAP-937).
+    expect(properties.engineering.protocol).toBeUndefined();
     expect(properties.engineering.name).toContain("Test Application");
     expect(properties.engineering.actions).toEqual(["read"]);
 
     expect(properties.privacy.dataCategories).toEqual([
-      "personal_identifiers",
+      "pd:EmailAddress",
     ]);
     expect(properties.privacy.dataSubjectCategories).toEqual(["customers"]);
     expect(properties.privacy.processingPurpose).toEqual([

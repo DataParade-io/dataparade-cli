@@ -88,6 +88,15 @@ export function formatAiStepResult(result: ScanAiStepResult): string {
     : `Filled in ${applied} details from your code`;
 }
 
+/**
+ * Same wording as the web import preview summary: "Scan duration: 3.2s".
+ * Returns undefined when ms is not a finite non-negative number.
+ */
+export function formatScanDuration(ms: number): string | undefined {
+  if (!Number.isFinite(ms) || ms < 0) return undefined;
+  return `Scan duration: ${(ms / 1000).toFixed(1)}s`;
+}
+
 /** Output path relative to cwd when it lives below it, otherwise the ~ form. */
 export function formatOutputPath(outputPath: string): string {
   const relative = path.relative(process.cwd(), outputPath);
@@ -370,10 +379,15 @@ export class ScanProgressRenderer {
     }
   }
 
-  finish(): void {
+  finish(options?: { scanDurationMs?: number }): void {
     if (this.closed) return;
     this.closed = true;
     this.completeActiveStep();
+
+    const durationLine =
+      typeof options?.scanDurationMs === 'number'
+        ? formatScanDuration(options.scanDurationMs)
+        : undefined;
 
     const nextSteps: string[] = [];
     let closing = 'All done — nice work.';
@@ -398,12 +412,18 @@ export class ScanProgressRenderer {
     }
 
     if (this.useClack) {
+      if (durationLine) {
+        this.prompts().log.info(durationLine);
+      }
       // Not a note(): it hard-wraps to the terminal width, which splits long
       // preview URLs and breaks click-to-open.
       this.prompts().log.step('What to do next');
       this.prompts().log.message(nextSteps.join('\n\n'));
       this.prompts().outro(closing);
     } else {
+      if (durationLine) {
+        this.writePlain(durationLine);
+      }
       this.writePlain('What to do next');
       for (const line of nextSteps) {
         // Preserve ANSI on the link line when color is on; strip elsewhere.

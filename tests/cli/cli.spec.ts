@@ -71,7 +71,7 @@ describe('CLI', () => {
     const outputDir = path.join(cliCwd, '.dataparade');
     const names = readdirSync(outputDir).sort();
     expect(names).toEqual(
-      expect.arrayContaining(['dataflow.json', 'facts.json'])
+      expect.arrayContaining(['dataflow.json', 'facts.json', 'threat-model.json'])
     );
     for (const legacy of [
       'dataparade.json',
@@ -88,6 +88,16 @@ describe('CLI', () => {
     expect(facts.schemaVersion).toBe(1);
     expect(facts.components.length).toBeGreaterThan(0);
     expect(JSON.stringify(facts)).not.toContain(cliCwd);
+
+    const threatModelText = readFileSync(path.join(outputDir, 'threat-model.json'), 'utf8');
+    const threatModel = JSON.parse(threatModelText);
+    expect(threatModel.schemaVersion).toBe(1);
+    expect(threatModel.threats.length).toBeGreaterThan(0);
+    expect(threatModel.scan.scannedAt).toBe(facts.scan.scannedAt);
+    expect(threatModelText).not.toContain(cliCwd);
+    for (const element of [...facts.components, ...facts.dataFlows]) {
+      expect(element).not.toHaveProperty('threats');
+    }
   });
 
   it('scan fixture produces a dataflow.json wrapper with at least one node', () => {

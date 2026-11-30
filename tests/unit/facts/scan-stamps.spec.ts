@@ -3,7 +3,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
-import { buildScanStamps, catalogHash, configHash, readGitStamps } from "../../../src/facts/scan-stamps";
+import { buildScanStamps, catalogHash, configHash, readGitBranch, readGitStamps } from "../../../src/facts/scan-stamps";
 import { scanStampsSchema } from "../../../src/facts/schema";
 
 const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8" }).trim();
@@ -83,6 +83,42 @@ describe("readGitStamps", () => {
     const sha = "a".repeat(40);
     expect(readGitStamps(plain, null, sha)).toEqual({ commitSha: sha, dirty: false, rootCommitSha: null, scanRoot: null });
     expect(readGitStamps(plain, null)).toEqual({ commitSha: null, dirty: null, rootCommitSha: null, scanRoot: null });
+  });
+});
+
+describe("readGitBranch (DATAP-925)", () => {
+  let work: string;
+  let repo: string;
+  const noContinuousIntegration: NodeJS.ProcessEnv = {};
+  beforeEach(() => {
+    work = fs.mkdtempSync(path.join(os.tmpdir(), "git-branch-"));
+    repo = path.join(work, "repo");
+    fs.mkdirSync(path.join(repo, "services"), { recursive: true });
+    git(repo, "init", "-q");
+    git(repo, "checkout", "-q", "-b", "feature/threats");
+    commit(repo, "first");
+  });
+  afterEach(() => fs.rmSync(work, { recursive: true, force: true }));
+
+  it("reads the checked-out branch, also from a subfolder", () => {
+    expect(readGitBranch(repo, noContinuousIntegration)).toBe("feature/threats");
+    expect(readGitBranch(path.join(repo, "services"), noContinuousIntegration)).toBe("feature/threats");
+  });
+
+  it("is null on a detached HEAD, unless a CI branch variable names the branch", () => {
+    git(repo, "checkout", "-q", "--detach");
+    expect(readGitBranch(repo, noContinuousIntegration)).toBeNull();
+    expect(readGitBranch(repo, { GITHUB_HEAD_REF: "pr-branch", GITHUB_REF_NAME: "12/merge", GITHUB_REF_TYPE: "branch" })).toBe("pr-branch");
+    expect(readGitBranch(repo, { GITHUB_REF_NAME: "main", GITHUB_REF_TYPE: "branch" })).toBe("main");
+    expect(readGitBranch(repo, { GITHUB_REF_NAME: "v1.0.0", GITHUB_REF_TYPE: "tag" })).toBeNull();
+    expect(readGitBranch(repo, { CI_COMMIT_REF_NAME: "develop" })).toBe("develop");
+    expect(readGitBranch(repo, { CI_COMMIT_REF_NAME: "v1.0.0", CI_COMMIT_TAG: "v1.0.0" })).toBeNull();
+  });
+
+  it("is null outside Git", () => {
+    const plain = path.join(work, "plain");
+    fs.mkdirSync(plain);
+    expect(readGitBranch(plain, { GITHUB_REF_NAME: "main", GITHUB_REF_TYPE: "branch" })).toBeNull();
   });
 });
 

@@ -10,6 +10,8 @@ export const FACTS_BASENAME = "facts.json";
 export const DATA_ITEMS_DIRNAME = "data-items";
 export const GRAPHIFY_BASENAME = "graphify.json";
 export const ANSWERS_BASENAME = "answers.json";
+export const THREAT_MODEL_BASENAME = "threat-model.json";
+export const THREAT_MODEL_UNREADABLE_COPY_BASENAME = "threat-model.unreadable.json";
 
 /** Every file and folder a scan or `dataparade kb` keeps in the output folder. */
 export interface OutputLayout {
@@ -20,6 +22,8 @@ export interface OutputLayout {
   dataItemsDir: string;
   graphifyPath: string;
   answersPath: string;
+  threatModelPath: string;
+  threatModelUnreadableCopyPath: string;
   /** Interview briefs (`dataparade kb brief`). */
   briefsDir: string;
   /** Unedited interview transcripts. */
@@ -44,6 +48,8 @@ export function layoutForDir(dir: string, dataflowPath?: string): OutputLayout {
     dataItemsDir: path.join(root, DATA_ITEMS_DIRNAME),
     graphifyPath: path.join(root, GRAPHIFY_BASENAME),
     answersPath: path.join(root, ANSWERS_BASENAME),
+    threatModelPath: path.join(root, THREAT_MODEL_BASENAME),
+    threatModelUnreadableCopyPath: path.join(root, THREAT_MODEL_UNREADABLE_COPY_BASENAME),
     briefsDir: path.join(root, "briefs"),
     evidenceDir: path.join(root, "evidence"),
     diagramPath: path.join(root, "diagram.json"),

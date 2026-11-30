@@ -9,29 +9,29 @@ import type { DataItemFile, FactsFile } from "../../src/facts/schema";
 /** A small scan: an API, Sendgrid, a customer, two flows, and an email data item with two groups. */
 export function sampleFacts(): { facts: FactsFile; files: DataItemFile[] } {
   const groups = [
-    { id: "group:email:customer", label: "customer", basis: "column", occurrenceCount: 2, handledBy: ["cmp_api"] },
-    { id: "group:email:staff", label: "staff", basis: "name", occurrenceCount: 1, handledBy: ["cmp_api", "cmp_mail"] },
+    { id: "group:pd:EmailAddress:customer", label: "customer", basis: "column", occurrenceCount: 2, handledBy: ["cmp_api"] },
+    { id: "group:pd:EmailAddress:staff", label: "staff", basis: "name", occurrenceCount: 1, handledBy: ["cmp_api", "cmp_mail"] },
   ];
   const emailFile: DataItemFile = {
     schemaVersion: 1,
-    id: "data_item:email",
-    name: "email",
-    labels: ["contact"],
+    id: "data_item:pd:EmailAddress",
+    name: "pd:EmailAddress",
+    labels: ["pd:EmailAddress"],
     groups,
     occurrences: [
-      { id: "occurrence:email:src/a.ts:3", groupId: "group:email:customer", filePath: "src/a.ts", startLine: 3, endLine: 3, code: "email", labels: ["contact"], codeRefs: [] },
-      { id: "occurrence:email:src/b.ts:9", groupId: "group:email:customer", filePath: "src/b.ts", startLine: 9, endLine: 9, labels: ["contact"], codeRefs: [] },
-      { id: "occurrence:email:src/c.ts:1", groupId: "group:email:staff", filePath: "src/c.ts", startLine: 1, endLine: 1, labels: [], codeRefs: [] },
+      { id: "occurrence:pd:EmailAddress:src/a.ts:3", groupId: "group:pd:EmailAddress:customer", filePath: "src/a.ts", startLine: 3, endLine: 3, code: "email", labels: ["pd:EmailAddress"], codeRefs: [] },
+      { id: "occurrence:pd:EmailAddress:src/b.ts:9", groupId: "group:pd:EmailAddress:customer", filePath: "src/b.ts", startLine: 9, endLine: 9, labels: ["pd:EmailAddress"], codeRefs: [] },
+      { id: "occurrence:pd:EmailAddress:src/c.ts:1", groupId: "group:pd:EmailAddress:staff", filePath: "src/c.ts", startLine: 1, endLine: 1, labels: [], codeRefs: [] },
     ],
   };
   const phoneFile: DataItemFile = {
     schemaVersion: 1,
-    id: "data_item:phone",
-    name: "phone",
+    id: "data_item:pd:TelephoneNumber",
+    name: "pd:TelephoneNumber",
     labels: [],
-    groups: [{ id: "group:phone:customer", label: "customer", occurrenceCount: 1, handledBy: ["cmp_api"] }],
+    groups: [{ id: "group:pd:TelephoneNumber:customer", label: "customer", occurrenceCount: 1, handledBy: ["cmp_api"] }],
     occurrences: [
-      { id: "occurrence:phone:src/a.ts:7", groupId: "group:phone:customer", filePath: "src/a.ts", startLine: 7, endLine: 7, labels: [], codeRefs: [] },
+      { id: "occurrence:pd:TelephoneNumber:src/a.ts:7", groupId: "group:pd:TelephoneNumber:customer", filePath: "src/a.ts", startLine: 7, endLine: 7, labels: [], codeRefs: [] },
     ],
   };
   const facts: FactsFile = {
@@ -47,13 +47,13 @@ export function sampleFacts(): { facts: FactsFile; files: DataItemFile[] } {
       { id: "flow_login", sourceComponentId: "cmp_user", targetComponentId: "cmp_api", type: "api_call", confidence: 0.9, sourceLocations: [], codeRefs: [] },
     ],
     dataItems: [
-      { id: "data_item:email", name: "email", labels: ["contact"], occurrenceCount: 3, file: "data-items/email.json", groups },
-      { id: "data_item:phone", name: "phone", labels: [], occurrenceCount: 1, file: "data-items/phone.json", groups: phoneFile.groups },
+      { id: "data_item:pd:EmailAddress", name: "pd:EmailAddress", labels: ["pd:EmailAddress"], occurrenceCount: 3, file: "data-items/pd-emailaddress.json", groups },
+      { id: "data_item:pd:TelephoneNumber", name: "pd:TelephoneNumber", labels: [], occurrenceCount: 1, file: "data-items/pd-telephonenumber.json", groups: phoneFile.groups },
     ],
     relations: [
       { type: "sends", source: "cmp_api", target: "flow_mail", confidence: "EXTRACTED", basis: null },
       { type: "delivers_to", source: "flow_mail", target: "cmp_mail", confidence: "EXTRACTED", basis: null },
-      { type: "handled_by", source: "group:email:staff", target: "cmp_mail", confidence: "INFERRED", basis: "same_file" },
+      { type: "handled_by", source: "group:pd:EmailAddress:staff", target: "cmp_mail", confidence: "INFERRED", basis: "same_file" },
     ],
   };
   return { facts, files: [emailFile, phoneFile] };
@@ -63,7 +63,7 @@ export function sampleFacts(): { facts: FactsFile; files: DataItemFile[] } {
 export function makeKbDir(): OutputLayout {
   const layout = layoutForDir(fs.mkdtempSync(path.join(os.tmpdir(), "dp-kb-")));
   const { facts, files } = sampleFacts();
-  writeFactsOutput(layout, facts, new Map(files.map((file) => [`data-items/${file.name}.json`, file])));
+  writeFactsOutput(layout, facts, new Map(files.map((file) => [facts.dataItems.find((item) => item.id === file.id)!.file, file])));
   fs.writeFileSync(layout.dataflowPath, JSON.stringify({ schemaVersion: "1.0", graph: { nodes: [], edges: [] }, metadata: { projectName: "demo" } }));
   return layout;
 }

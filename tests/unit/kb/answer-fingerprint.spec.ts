@@ -20,11 +20,11 @@ const KEYS: Record<string, string> = {
   cmp_user: "app:<unsectioned>|actor|||customer",
   flow_mail: '["flow/v1","app:backend|asset|service|backend/src/main.ts|backend","app:<unsectioned>|third_party|email||sendgrid","api_call","","",""]',
   flow_login: '["flow/v1","app:<unsectioned>|actor|||customer","app:backend|asset|service|backend/src/main.ts|backend","api_call","","",""]',
-  "data_item:email": "email",
-  "data_item:phone": "phone",
-  "group:email:customer": "email:customer",
-  "group:email:staff": "email:staff",
-  "group:phone:customer": "phone:customer",
+  "data_item:pd:EmailAddress": "pd:EmailAddress",
+  "data_item:pd:TelephoneNumber": "pd:TelephoneNumber",
+  "group:pd:EmailAddress:customer": "pd:EmailAddress:customer",
+  "group:pd:EmailAddress:staff": "pd:EmailAddress:staff",
+  "group:pd:TelephoneNumber:customer": "pd:TelephoneNumber:customer",
 };
 
 function identity(kind: Identity["kind"], id: string): Identity {
@@ -48,7 +48,7 @@ function keyedFacts(change: (facts: FactsFile) => void = () => {}) {
 
 function writeScan(paths: KbPaths, change?: (facts: FactsFile) => void): FactsFile {
   const { facts, files } = keyedFacts(change);
-  writeFactsOutput(paths, facts, new Map(files.map((file) => [`data-items/${file.name}.json`, file])));
+  writeFactsOutput(paths, facts, new Map(files.map((file) => [facts.dataItems.find((item) => item.id === file.id)!.file, file])));
   return facts;
 }
 
@@ -69,8 +69,8 @@ describe("answer fingerprints (DATAP-873)", () => {
     const { facts } = keyedFacts();
     expect(elementOfFact(facts, "cmp_mail")).toEqual({ subject: "component", key: KEYS.cmp_mail });
     expect(elementOfFact(facts, "flow_mail")).toEqual({ subject: "dataFlow", key: KEYS.flow_mail });
-    expect(elementOfFact(facts, "data_item:email")).toEqual({ subject: "dataItem", key: "email" });
-    expect(elementOfFact(facts, "group:email:staff")).toEqual({ subject: "group", key: "email:staff" });
+    expect(elementOfFact(facts, "data_item:pd:EmailAddress")).toEqual({ subject: "dataItem", key: "pd:EmailAddress" });
+    expect(elementOfFact(facts, "group:pd:EmailAddress:staff")).toEqual({ subject: "group", key: "pd:EmailAddress:staff" });
     expect(elementOfFact(facts, "nope")).toBeNull();
   });
 
@@ -97,7 +97,7 @@ describe("answer fingerprints (DATAP-873)", () => {
     writeScan(paths);
     const answer = landReviewAnswer(paths, { target: "cmp_mail", action: "set", property: "name", value: "SendGrid", reviewer: REVIEWER }).answer;
     expect(answer.identityKey).toBe(KEYS.cmp_mail);
-    expect(answer.fingerprint?.handledGroups).toEqual(["email:staff"]);
+    expect(answer.fingerprint?.handledGroups).toEqual(["pd:EmailAddress:staff"]);
   });
 
   it("leaves the fields out for a scan without identities", () => {

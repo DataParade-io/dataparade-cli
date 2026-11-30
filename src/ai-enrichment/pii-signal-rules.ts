@@ -7,7 +7,6 @@ import { getScannerPackageRoot } from "../scanner-package-root";
 const piiSignalRuleSchema = z.object({
   id: z.string().min(1),
   category: z.enum(["identifiers", "profile_data", "credentials"]),
-  labels: z.array(z.string().min(1)).default([]),
   patterns: z.array(z.string().min(1)).default([]),
 });
 
@@ -15,6 +14,11 @@ const piiSignalCatalogSchema = z.object({
   pii_signal_rules: z.array(piiSignalRuleSchema).default([]),
 });
 
+/**
+ * A scanner detector rule. Its `id` is the personal-data type it detects, a W3C DPV concept
+ * CURIE from the scanner's patterns/personal-data-taxonomy.yaml (`pd:EmailAddress`,
+ * `dpx:FirstName`; DATAP-947). `labels` is that type, which `dataShared` reports.
+ */
 export interface PiiSignalRule {
   id: string;
   category: "identifiers" | "profile_data" | "credentials";
@@ -67,9 +71,9 @@ export function loadPiiSignalRules(): PiiSignalRule[] {
   }
 
   cachedRules = normalized.pii_signal_rules.map((rule) => ({
-    id: rule.id.trim().toLowerCase(),
+    id: rule.id.trim(),
     category: rule.category,
-    labels: rule.labels.map((label) => label.trim()).filter(Boolean),
+    labels: [rule.id.trim()],
     patterns: rule.patterns.map((pattern) => new RegExp(pattern, "i")),
   }));
   return cachedRules;
