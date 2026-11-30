@@ -262,6 +262,24 @@ describe("buildFacts", () => {
     expect(factsFileSchema.safeParse(facts).success).toBe(true);
   });
 
+  it("copies the flow relationship, protocol, transport and channel", () => {
+    const result = scanResult();
+    Object.assign(result.scanResult.dataFlows[0]!, {
+      relationship: "interacts",
+      protocol: "mcp",
+      transport: "http",
+      channel: "mcp",
+    });
+    const { facts } = buildFacts({ result, graph: graph(), ...meta });
+    expect(facts.dataFlows[0]).toMatchObject({
+      relationship: "interacts",
+      protocol: "mcp",
+      transport: "http",
+      channel: "mcp",
+    });
+    expect(factsFileSchema.safeParse(facts).success).toBe(true);
+  });
+
   it("leaves authentication out when the scanner did not check the flow", () => {
     const { facts } = buildFacts({ result: scanResult(), graph: graph(), ...meta });
     expect(facts.dataFlows[0]!.authentication).toBeUndefined();

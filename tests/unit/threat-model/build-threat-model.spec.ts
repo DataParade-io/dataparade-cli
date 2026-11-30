@@ -133,6 +133,15 @@ describe("buildThreatModel", () => {
     expect(informationDisclosureThreat?.statusRuleId).toBeDefined();
   });
 
+  it("gives a structural flow no threats and leaves it out of its components' threats", () => {
+    const threatModel = buildThreatModel(
+      factsWith([mailFlowWith({ relationship: "uses_in_process", controls: flowWithTlsAndTimeoutControls.controls })]),
+    );
+
+    expect(categoriesOfElement(threatModel, "flow_mail")).toBe("");
+    expect(findThreat(threatModel, "cmp_mail", "S")?.ruleStatus).toBe("unknown");
+  });
+
   it("names the element by id, kind, framework element kind and identity key", () => {
     const threatModel = buildThreatModel(factsWith([mailFlowWith()]));
 

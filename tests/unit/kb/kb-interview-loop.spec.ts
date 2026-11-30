@@ -68,7 +68,7 @@ describe("live interview loop: brief → land → project", () => {
 
   it("lands confirmed answers and projects them onto the diagram", () => {
     const { sha } = writeKbBrief(paths);
-    land(sha, "flow_mail", "data_categories", "contact, identifiers");
+    land(sha, "flow_mail", "data_categories", "pd:EmailAddress, dpx:AccessToken");
     land(sha, "flow_mail", "purpose", "service_provision");
     land(sha, "cmp_user", "actor_kind", "persona");
     land(sha, "dp:a0/system", "in_scope", "The DataParade web app and its backend");
@@ -80,7 +80,7 @@ describe("live interview loop: brief → land → project", () => {
     const { wrapper } = writeKbDiagram(paths, { projectName: "DataParade" });
     const mail = wrapper.graph.edges.find((e) => e.id === "flow_mail") as { data: { privacy: Record<string, unknown> } };
     expect(mail.data.privacy).toMatchObject({
-      dataCategories: ["contact", "identifiers"],
+      dataCategories: ["dpx:AccessToken", "pd:EmailAddress"],
       purpose: "service_provision",
       slotStatus: "known",
       openSlots: [],
@@ -107,6 +107,7 @@ describe("live interview loop: brief → land → project", () => {
   it.each([
     ["an invented category", "flow_mail", "data_categories", "emails", {}, /unknown data category/],
     ["unspecified as a category", "flow_mail", "data_categories", "unspecified", {}, /no 'unspecified'/],
+    ["a well-formed concept outside the catalog", "flow_mail", "data_categories", "pd:Invented", {}, /unknown data category/],
     ["a purpose outside the enum", "flow_mail", "purpose", "billing", {}, /purpose must be one of/],
     ["two actor kinds", "cmp_user", "actor_kind", "Customer (persona)", {}, /exactly one of/],
     ["a scan-owned slot", "cmp_mail", "name", "SendGrid Inc", {}, /can't land from an interview/],
@@ -149,7 +150,7 @@ describe("live interview loop: brief → land → project", () => {
 
   it("stores the who, when and evidence of an interview answer, with a category list as a list", () => {
     const { sha } = writeKbBrief(paths);
-    const landed = land(sha, "flow_mail", "data_categories", "identifiers, contact", { now: new Date("2026-10-10T12:00:00.000Z") });
+    const landed = land(sha, "flow_mail", "data_categories", "identifiers, contact, pd:Password", { now: new Date("2026-10-10T12:00:00.000Z") });
     expect(landed.path).toBe(paths.answersPath);
     expect(readAnswers(paths).answers).toEqual([
       {
@@ -157,7 +158,7 @@ describe("live interview loop: brief → land → project", () => {
         factId: "flow_mail",
         action: "set",
         property: "data_categories",
-        value: ["contact", "identifiers"],
+        value: ["pd:Contact", "pd:Identifying", "pd:Password"],
         by: REVIEWER,
         at: "2026-10-10T12:00:00.000Z",
         source: "interview",

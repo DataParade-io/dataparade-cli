@@ -251,7 +251,7 @@ describe("strictParseAndNormalizeProposals / propertyEvidence", () => {
     });
     expect(out).toHaveLength(1);
     if (out[0]?.kind === "component_patch") {
-      expect(out[0].setProperties.data_categories_received).toEqual(["other"]);
+      expect(out[0].setProperties.data_categories_received).toEqual(["dpv:UncategorisedData"]);
       expect(out[0].setProperties.processing_purpose).toEqual(["service_provision"]);
       expect(out[0].setProperties.cloud_provider).toBe("AWS");
       expect(out[0].propertyEvidence?.cloud_provider).toHaveLength(1);

@@ -8,7 +8,7 @@ import {
   OCSF_ARCHITECTURE_DISCOVERY_CLASS_UID,
   OCSF_ARCHITECTURE_DISCOVERY_TYPE_UID,
 } from "./ocsf-pins";
-import { PINNED_ONTOLOGY_VERSION } from "./ontology-pins";
+import { READABLE_ONTOLOGY_VERSIONS } from "./ontology-pins";
 
 /**
  * Full 40-hex commit SHA, as the ontology's OCSF JSON Schema requires for
@@ -21,7 +21,7 @@ const fullShaSchema = z.string().regex(/^[0-9a-f]{40}$/, "must be a full 40-hex 
 const dataparadePayloadSchema = z
   .object({
     record_kind: z.literal("discovery"),
-    ontology_version: z.literal(PINNED_ONTOLOGY_VERSION),
+    ontology_version: z.enum(READABLE_ONTOLOGY_VERSIONS),
     source: z.enum(["scan", "cloud", "interview"]),
     asserted_at: z.string().datetime(),
     asserts: z.string().min(1),

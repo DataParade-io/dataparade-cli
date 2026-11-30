@@ -1,23 +1,20 @@
-/**
- * Ontology controlled vocabularies used by interview write-back.
- * Source: DataParade-io/ontology v0.3.0 (taxonomy/data_category.yaml,
- * purpose.yaml, actor_kind.yaml). Update together with PINNED_ONTOLOGY_*.
- */
-export const DATA_CATEGORIES = [
-  "personal",
-  "identifiers",
-  "contact",
-  "demographic",
-  "credentials",
-  "financial",
-  "health",
-  "location",
-  "communications",
-  "commercial",
-  "other",
-] as const;
+import { DATA_CATEGORY_CONCEPTS } from "./data-category-catalog.generated";
 
-/** `unspecified` is a Purpose only; DataCategory uses `other` for a gap. */
+/**
+ * Controlled vocabularies used by interview write-back.
+ *
+ * Data categories are W3C DPV, DPV-PD and dpx: concepts (DATAP-961), the same concepts the
+ * scanner puts on data flows, so interview answers and scan results use one vocabulary. The
+ * catalog is generated from the scanner taxonomy by scripts/data-categories/. Purposes and actor
+ * kinds come from DataParade-io/ontology (taxonomy/purpose.yaml, actor_kind.yaml); update them
+ * together with PINNED_ONTOLOGY_*.
+ */
+export const DATA_CATEGORIES: readonly string[] = DATA_CATEGORY_CONCEPTS.map((concept) => concept.value);
+
+/** The value an interview answer uses when no more specific data category fits. */
+export const UNCATEGORISED_DATA_CATEGORY = "dpv:UncategorisedData";
+
+/** `unspecified` is a Purpose only; a data category gap is dpv:UncategorisedData. */
 export const PURPOSES = [
   "service_provision",
   "analytics",
@@ -31,6 +28,6 @@ export const PURPOSES = [
 
 export const ACTOR_KINDS = ["person", "role", "persona"] as const;
 
-export type DataCategory = (typeof DATA_CATEGORIES)[number];
+export type DataCategory = string;
 export type Purpose = (typeof PURPOSES)[number];
 export type ActorKind = (typeof ACTOR_KINDS)[number];

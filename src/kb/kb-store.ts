@@ -3,6 +3,7 @@ import fs from "fs";
 import type { A0DiscoveriesDocument } from "../discoveries/contract/discoveries-document.schema";
 import { applyAnswers, SYSTEM_FACT_ID, type AppliedState } from "../facts/apply-answers";
 import { FactsError, readAnswers, readDataItemFiles, readFacts } from "../facts/io";
+import { resolveDataCategoryValues } from "./data-category-catalog.generated";
 import { layoutForDir, type OutputLayout } from "../facts/layout";
 import type { Answer, DataItemFile, FactsFile } from "../facts/schema";
 
@@ -93,7 +94,9 @@ export function appliedStateToDocument(applied: AppliedState): A0DiscoveriesDocu
     }),
     dataFlows: applied.facts.dataFlows.map((f) => {
       const extra = f as unknown as Record<string, unknown>;
-      const categories = asStringList(extra.data_categories);
+      const answeredCategories = asStringList(extra.data_categories);
+      const resolvedCategories = answeredCategories ? resolveDataCategoryValues(answeredCategories) : [];
+      const categories = resolvedCategories.length > 0 ? resolvedCategories : undefined;
       const purpose = asString(extra.purpose);
       return {
         id: f.id,

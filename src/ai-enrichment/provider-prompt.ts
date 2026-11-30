@@ -276,6 +276,7 @@ export function buildProviderPromptPayload(input: {
     'Propose `relay` only when cited code/config corroborates passthrough/proxy/gateway behavior; otherwise omit relay. ' +
     'Cite `propertyEvidence.data_action` with filePath + line range + reason for every verb you assert. ' +
     'Other multi-value fields such as `data_categories_received`, `supported_export_formats`, `cloud_services_used`, `regions_availability_zones` must be string arrays, not one comma-joined string. ' +
+    '`data_categories_received` values are W3C DPV data category concepts written as compact IRIs, such as `pd:EmailAddress`, `pd:Financial`, `pd:Authenticating` or `dpv:NonPersonalData`; use `dpv:UncategorisedData` when none fits. ' +
     'Booleans must be true/false (not strings). Prefer enum-like values in lowercase snake_case (e.g. integration_status: "active"). ' +
     'For any field that corresponds to an app dropdown or multi-select, use the product\'s option tokens (snake_case / exact strings) — e.g. legal_basis: "contractual_necessity" not "contract"; pci_scope: "saq_d" not "full"; data_transfer_mechanism: "standard_contractual_clauses" not raw "HTTPS"; risk_rating and encrypt_at_rest must match allowed values.';
 

@@ -1,4 +1,5 @@
-import { ACTOR_KINDS, DATA_CATEGORIES, PURPOSES } from "./taxonomy";
+import { resolveCatalogDataCategoryValue } from "./data-category-catalog.generated";
+import { ACTOR_KINDS, DATA_CATEGORIES, PURPOSES, UNCATEGORISED_DATA_CATEGORY } from "./taxonomy";
 
 /**
  * The interview answers that may land as Discoveries (write-back rules §3).
@@ -31,8 +32,9 @@ export class SlotValueError extends Error {
 
 /**
  * The value as it is stored in `asserted_value`: an enum token, a JSON-encoded
- * list of DataCategory tokens, or approved scope text. Throws on anything that
- * isn't ontology-shaped, so a model can't land an invented category.
+ * list of DPV data category concepts (an older category name is mapped to its
+ * concept), or approved scope text. Throws on anything that isn't
+ * vocabulary-shaped, so a model can't land an invented category.
  */
 export function normalizeSlotValue(slot: InterviewSlot, raw: string): string {
   const value = raw.trim();
@@ -56,22 +58,29 @@ export function normalizeSlotValue(slot: InterviewSlot, raw: string): string {
     case "data_categories": {
       const tokens = parseCategoryList(value);
       if (tokens.length === 0) {
-        throw new SlotValueError("data_categories needs at least one category (use 'other' when none fits)");
+        throw new SlotValueError(
+          `data_categories needs at least one category (use '${UNCATEGORISED_DATA_CATEGORY}' when none fits)`,
+        );
       }
+      const concepts: string[] = [];
       for (const token of tokens) {
         if (token === "unspecified") {
-          throw new SlotValueError("data_categories has no 'unspecified'; use 'other' for a gap");
+          throw new SlotValueError(`data_categories has no 'unspecified'; use '${UNCATEGORISED_DATA_CATEGORY}' for a gap`);
         }
-        if (!(DATA_CATEGORIES as readonly string[]).includes(token)) {
-          throw new SlotValueError(`unknown data category '${token}'; use one of ${DATA_CATEGORIES.join(", ")}`);
+        const concept = resolveCatalogDataCategoryValue(token);
+        if (!concept) {
+          throw new SlotValueError(
+            `unknown data category '${token}'; use a W3C DPV, DPV-PD or dpx concept, one of ${DATA_CATEGORIES.join(", ")}`,
+          );
         }
+        concepts.push(concept);
       }
-      return JSON.stringify(Array.from(new Set(tokens)).sort());
+      return JSON.stringify(Array.from(new Set(concepts)).sort());
     }
   }
 }
 
-/** Accepts a JSON array (`["contact"]`) or a comma-separated list (`contact, identifiers`). */
+/** Accepts a JSON array (`["pd:EmailAddress"]`) or a comma-separated list (`pd:EmailAddress, pd:Name`). */
 function parseCategoryList(value: string): string[] {
   if (value.startsWith("[")) {
     let parsed: unknown;

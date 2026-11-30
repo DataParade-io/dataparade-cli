@@ -4,6 +4,7 @@ import path from "path";
 import { loadOcsfDiscoveriesFromDir, OcsfDiscoveryLoadError } from "../discoveries/load-ocsf-discoveries";
 import { parseScanEntityAsserts } from "../discoveries/scan-entity-uri";
 import { appendAnswers, readAnswers } from "../facts/io";
+import { resolveCatalogDataCategoryValue } from "./data-category-catalog.generated";
 import type { Answer } from "../facts/schema";
 import { KbError, type KbPaths } from "./kb-store";
 
@@ -28,7 +29,11 @@ function storedValue(slot: string, text: string): unknown {
   if (slot === "data_categories") {
     try {
       const parsed = JSON.parse(text) as unknown;
-      if (Array.isArray(parsed)) return parsed;
+      if (Array.isArray(parsed)) {
+        return parsed.map((token) =>
+          typeof token === "string" ? (resolveCatalogDataCategoryValue(token) ?? token) : token,
+        );
+      }
     } catch {
       // Not a list; keep the text.
     }

@@ -6,6 +6,7 @@
  * See docs/cli/scan-output.md.
  */
 import { fingerprintSchema } from "@dataparade/kb-compare";
+import { FLOW_PROTOCOLS, FLOW_RELATIONSHIPS, FLOW_TRANSPORTS, HUMAN_INTERACTION_CHANNELS } from "@dataparade/scanner";
 import { z } from "zod";
 
 export const SCHEMA_VERSION = 1 as const;
@@ -103,6 +104,10 @@ export const dataFlowFactSchema = z.object({
   codeRefs: z.array(codeRefSchema),
   authentication: flowAuthenticationSchema.optional(),
   controls: z.array(flowControlSchema).optional(),
+  relationship: z.enum(FLOW_RELATIONSHIPS).optional(),
+  protocol: z.enum(FLOW_PROTOCOLS).optional(),
+  transport: z.enum(FLOW_TRANSPORTS).optional(),
+  channel: z.enum(HUMAN_INTERACTION_CHANNELS).optional(),
 });
 
 export const dataItemGroupSchema = z.object({

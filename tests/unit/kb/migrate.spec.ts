@@ -76,7 +76,7 @@ describe("kb migrate", () => {
       briefSha: SHA,
       skillSha: SHA,
     });
-    expect(answers.find((a) => a.property === "data_categories")?.value).toEqual(["contact"]);
+    expect(answers.find((a) => a.property === "data_categories")?.value).toEqual(["pd:Contact"]);
     expect(JSON.stringify(answers)).not.toContain(SCAN_PATH);
   });
 
@@ -84,7 +84,7 @@ describe("kb migrate", () => {
     migrateInterviewRecords(paths);
     const flow = loadKbState(paths).applied.facts.dataFlows.find((f) => f.id === "flow_mail") as Record<string, unknown>;
     expect(flow.purpose).toBe("marketing");
-    expect(flow.data_categories).toEqual(["contact"]);
+    expect(flow.data_categories).toEqual(["pd:Contact"]);
   });
 
   it("is safe to run twice", () => {

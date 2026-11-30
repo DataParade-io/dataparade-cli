@@ -1,3 +1,4 @@
+import { resolveDataCategoryValues } from "../../kb/data-category-catalog.generated";
 import {
   DATA_ACTION_ALIASES,
   DATA_ACTIONS,
@@ -213,51 +214,6 @@ function sanitizeSetProperties(raw: Record<string, unknown>): Record<string, unk
   return sanitized;
 }
 
-const UI_DATA_CATEGORY_ALLOWED = new Set<string>([
-  "personal_identifiers",
-  "contact_information",
-  "financial_information",
-  "health_data",
-  "biometric_data",
-  "location_data",
-  "behavioral_data",
-  "employment_data",
-  "education_data",
-  "special_category_data",
-  "criminal_records",
-  "demographic_data",
-  "online_identifiers",
-  "device_identifiers",
-  "usage_data",
-  "aggregated_analytics",
-  "financial_data",
-  "geolocation_gps",
-  "geolocation_ip",
-  "photos_selfies",
-  "professional_data",
-  "sensitive_personal_data",
-  "special_categories",
-  "user_identity_direct",
-  "user_identity_indirect",
-  "other",
-]);
-
-const UI_DATA_CATEGORY_ALIASES: Record<string, string> = {
-  personal_data: "user_identity_direct",
-  pii: "user_identity_direct",
-  personally_identifiable_information: "user_identity_direct",
-  document_files: "other",
-  document_metadata: "other",
-  file_content: "other",
-  file_metadata: "other",
-  email_address: "contact_information",
-  credit_card_data: "financial_data",
-  payment_data: "financial_data",
-  phi: "health_data",
-  ip_address: "geolocation_ip",
-  device_id: "device_identifiers",
-};
-
 const UI_PROCESSING_PURPOSE_ALLOWED = new Set<string>([
   "authentication",
   "service_provision",
@@ -412,7 +368,7 @@ function normalizeThirdPartySetPropertiesForUi(
 
   if (Object.prototype.hasOwnProperty.call(normalized, "data_categories_received")) {
     const values = toStringArray(normalized.data_categories_received);
-    const mapped = mapToAllowed(values, UI_DATA_CATEGORY_ALLOWED, UI_DATA_CATEGORY_ALIASES);
+    const mapped = resolveDataCategoryValues(values);
     if (mapped.length > 0) normalized.data_categories_received = mapped;
     else delete normalized.data_categories_received;
   }
