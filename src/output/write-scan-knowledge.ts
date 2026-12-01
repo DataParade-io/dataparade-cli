@@ -5,6 +5,7 @@
  *   data-items/*.json   one file per data item, with its occurrences
  *   graphify.json       Graphify's code-structure graph (graph.json, renamed)
  *   threat-model.json   STRIDE threats per element; person-set statuses are carried forward
+ *   provenance.jsonld   W3C PROV-O provenance of the Facts and answers (DATAP-952)
  *
  * Graphify (https://github.com/Graphify-Labs/graphify) maps the code; the scanner's
  * knowledge graph links Facts to those code nodes. The graph is built in memory and only
@@ -27,6 +28,7 @@ import { writeFactsOutput } from '../facts/io';
 import type { OutputLayout } from '../facts/layout';
 import { buildDataflowHierarchy, type DataflowHierarchy } from './c4-hierarchy';
 import type { FactsFile, ScanStamps } from "../facts/schema";
+import { writeKnowledgeBaseProvenance } from '../provenance/write-w3c-prov-document';
 import { buildThreatModel } from '../threat-model/build-threat-model';
 import {
   carryForwardPersonSetStatuses,
@@ -191,4 +193,20 @@ export function writeScanThreatModel(
   );
   writeThreatModel(layout, carryForwardResult.threatModel);
   return carryForwardResult;
+}
+
+/**
+ * Write provenance.jsonld from the Facts just written and the answers kept in answers.json. A
+ * failure is a warning: provenance never blocks the scan.
+ */
+export function writeScanProvenance(layout: OutputLayout): boolean {
+  try {
+    writeKnowledgeBaseProvenance(layout);
+    return true;
+  } catch (error) {
+    warn(
+      `warning: provenance.jsonld not written: ${error instanceof Error ? error.message : String(error)}`
+    );
+    return false;
+  }
 }

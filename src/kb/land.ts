@@ -3,6 +3,7 @@ import fs from "fs";
 import path from "path";
 
 import { applyAnswers } from "../facts/apply-answers";
+import { writeKnowledgeBaseProvenance } from "../provenance/write-w3c-prov-document";
 import { appendAnswers } from "../facts/io";
 import type { Answer } from "../facts/schema";
 import { fingerprintFields } from "./answer-fingerprint";
@@ -73,8 +74,21 @@ function previousAnswerId(answers: Answer[], factId: string, property: string | 
   return earlier.sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0]?.id ?? null;
 }
 
+/** A landed answer joins provenance.jsonld when the scan wrote one. Provenance never blocks a land. */
+function refreshProvenanceIfPresent(paths: KbPaths): void {
+  if (!fs.existsSync(paths.provenancePath)) return;
+  try {
+    writeKnowledgeBaseProvenance(paths);
+  } catch (error) {
+    console.warn(`[kb] warning: provenance.jsonld not refreshed: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
 function store(paths: KbPaths, answer: Answer, supersedes: string | null, dryRun: boolean | undefined): LandedAnswer {
-  if (!dryRun) appendAnswers(paths, [answer]);
+  if (!dryRun) {
+    appendAnswers(paths, [answer]);
+    refreshProvenanceIfPresent(paths);
+  }
   return { id: answer.id, path: dryRun ? null : paths.answersPath, answer, supersedes, dryRun: Boolean(dryRun) };
 }
 

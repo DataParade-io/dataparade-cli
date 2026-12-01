@@ -12,6 +12,7 @@ import {
   buildScanHierarchy,
   prepareScanKnowledge,
   writeScanFacts,
+  writeScanProvenance,
   writeScanThreatModel,
 } from './output/write-scan-knowledge';
 import { DEFAULT_DATAFLOW_OUTPUT, resolveOutputLayout } from './facts/layout';
@@ -906,6 +907,7 @@ function createProgram(): Command {
                 gitBranch,
               });
               const threatModelCarryForward = writeScanThreatModel(layout, builtScanFacts.facts);
+              const provenanceWritten = writeScanProvenance(layout);
               if (threatModelCarryForward.unmatchedCount > 0) {
                 ui.warn(
                   `${threatModelCarryForward.unmatchedCount} person-set threat status(es) no longer match a threat; they are kept under unmatchedPersonSetStatuses in threat-model.json.`
@@ -936,7 +938,7 @@ function createProgram(): Command {
               }
 
               console.log(
-                `[scan] facts.json, threat-model.json and data-items/ written to ${layout.dir}`
+                `[scan] facts.json, threat-model.json${provenanceWritten ? ', provenance.jsonld' : ''} and data-items/ written to ${layout.dir}`
               );
               const skipAutoUpload =
                 Boolean(options.skipAutoUpload) ||

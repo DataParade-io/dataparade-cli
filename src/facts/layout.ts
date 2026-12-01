@@ -12,6 +12,7 @@ export const GRAPHIFY_BASENAME = "graphify.json";
 export const ANSWERS_BASENAME = "answers.json";
 export const THREAT_MODEL_BASENAME = "threat-model.json";
 export const THREAT_MODEL_UNREADABLE_COPY_BASENAME = "threat-model.unreadable.json";
+export const PROVENANCE_BASENAME = "provenance.jsonld";
 
 /** Every file and folder a scan or `dataparade kb` keeps in the output folder. */
 export interface OutputLayout {
@@ -24,6 +25,8 @@ export interface OutputLayout {
   answersPath: string;
   threatModelPath: string;
   threatModelUnreadableCopyPath: string;
+  /** W3C PROV-O provenance of the Facts and answers, as JSON-LD (DATAP-952). */
+  provenancePath: string;
   /** Interview briefs (`dataparade kb brief`). */
   briefsDir: string;
   /** Unedited interview transcripts. */
@@ -50,6 +53,7 @@ export function layoutForDir(dir: string, dataflowPath?: string): OutputLayout {
     answersPath: path.join(root, ANSWERS_BASENAME),
     threatModelPath: path.join(root, THREAT_MODEL_BASENAME),
     threatModelUnreadableCopyPath: path.join(root, THREAT_MODEL_UNREADABLE_COPY_BASENAME),
+    provenancePath: path.join(root, PROVENANCE_BASENAME),
     briefsDir: path.join(root, "briefs"),
     evidenceDir: path.join(root, "evidence"),
     diagramPath: path.join(root, "diagram.json"),
