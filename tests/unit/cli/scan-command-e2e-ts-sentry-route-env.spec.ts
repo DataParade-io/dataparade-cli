@@ -59,12 +59,11 @@ describe("cli scan - DP-P0-CLI regression: sentry/route/env", () => {
     });
     expect(routeComponent).toBeDefined();
 
-    // Property inference coverage (YAML-driven):
-    // express_route → request_validation/connection_encryption/api_type/https_enforced
-    expect(routeComponent?.properties?.request_validation).toBe(true);
-    expect(routeComponent?.properties?.connection_encryption).toBe(true);
+    // A route shows its API style, but not whether requests are validated, connections encrypted or HTTPS enforced (DATAP-969).
     expect(routeComponent?.properties?.api_type).toBe("rest");
-    expect(routeComponent?.properties?.https_enforced).toBe(true);
+    expect(routeComponent?.properties?.request_validation ?? null).toBeNull();
+    expect(routeComponent?.properties?.connection_encryption ?? null).toBeNull();
+    expect(routeComponent?.properties?.https_enforced ?? null).toBeNull();
 
     // Data-flow edges are created based on raw findings.
     const sentryFlow = scanResult.dataFlows.find(
