@@ -93,15 +93,13 @@ describe("cli scan - DP-P0-CLI regression: sentry/route/env", () => {
     });
     expect(routeFlow).toBeDefined();
 
-    // external_api_call → third_party integration properties (YAML-driven)
+    // A plain fetch to an https:// URL: only what the code shows is set; the rest stays unknown (DATAP-937).
     expect(sentryComponent?.properties?.integration_method).toBe("api");
-    expect(sentryComponent?.properties?.authentication_method).toBe(
-      "api_key",
-    );
-    expect(sentryComponent?.properties?.integration_status).toBe("active");
-    expect(sentryComponent?.properties?.api_type).toBe("rest");
-    expect(sentryComponent?.properties?.sdk_available).toBe(true);
     expect(sentryComponent?.properties?.https_enforced).toBe(true);
+    expect(sentryComponent?.properties?.authentication_method ?? null).toBeNull();
+    expect(sentryComponent?.properties?.integration_status ?? null).toBeNull();
+    expect(sentryComponent?.properties?.api_type ?? null).toBeNull();
+    expect(sentryComponent?.properties?.sdk_available).not.toBe(true);
 
     // env_variable finding should be present and YAML-driven inference should work.
     const awsEnvFinding = findings.find(

@@ -144,6 +144,17 @@ npx @dataparade/cli kb migrate               # import answers from an old ocsf-d
 npx @dataparade/cli export ocsf --out ocsf   # write OCSF records from facts + answers
 ```
 
+List the STRIDE threats of the latest scan without scanning again:
+
+```bash
+npx @dataparade/cli threats                          # text, grouped by element, counts first
+npx @dataparade/cli threats --status open,unknown    # only these statuses
+npx @dataparade/cli threats --category S,Tampering   # by category id or name
+npx @dataparade/cli threats --json                   # or --markdown
+```
+
+The path argument (default: the current folder) can be the output folder, a file in it, or a repository with a `.dataparade/` folder.
+
 Formats, and how answers apply: [docs/cli/scan-output.md](../docs/cli/scan-output.md).
 
 - The `graph` section of `dataflow.json` is compatible with the DataParade import flow

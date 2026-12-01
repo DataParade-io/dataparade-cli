@@ -19,6 +19,7 @@ import { registerKbCommands } from './kb/register-kb-commands';
 import { registerDiffCommand } from './diff/register-diff-command';
 import { buildScanStamps, findCliPackageRoot, readGitBranch, readGitStamps, scannerBuildInfo } from './facts/scan-stamps';
 import { registerExportCommands } from './export/register-export-commands';
+import { registerThreatsCommand } from './threat-model/register-threats-command';
 import { scanOutputExcludes } from './output/scan-output-excludes';
 import {
   gitContextSchema,
@@ -1292,6 +1293,7 @@ function createProgram(): Command {
     ...scannerBuildInfo(findCliPackageRoot(__dirname), scannerCommitFromPackage()),
   }));
   registerExportCommands(program);
+  registerThreatsCommand(program);
   registerSessionScan(program);
 
   return program;
