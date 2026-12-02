@@ -44,12 +44,13 @@ export class MessagesFamilyProvider implements AiProvider {
       body: JSON.stringify({
         model,
         max_tokens: maxTokens,
-        temperature: request.temperature ?? 0.1,
+        // No `temperature`: current Claude models reject it (HTTP 400), and from API
+        // version 2026-10-21 every model does. `request.temperature` is ignored here.
         system: request.systemPrompt ?? buildAnthropicEnrichmentSystemPrompt(),
         messages: [{ role: "user", content: request.prompt }],
       }),
     });
-    const payloadRaw = await readJsonOrWarn(response, "Anthropic messages");
+    const payloadRaw = await readJsonOrWarn(response, "Anthropic messages", "Anthropic");
     if (payloadRaw == null) return { proposals: [] };
     const payload = payloadRaw as {
       content?: Array<{ type?: string; text?: string }>;

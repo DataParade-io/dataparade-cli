@@ -10,10 +10,9 @@ export function validateAiInferenceCredentials(
     return errors;
   }
 
+  // The model is optional: without one, BYOK uses the provider preset's default.
   const hasByok =
-    Boolean(config.aiProvider?.trim()) &&
-    Boolean(config.aiModel?.trim()) &&
-    Boolean(config.aiApiKey?.trim());
+    Boolean(config.aiProvider?.trim()) && Boolean(config.aiApiKey?.trim());
   const hasWorkspace = Boolean(config.workspaceApiKey?.trim());
   const hasAnonSession = Boolean(config.anonSessionToken?.trim());
 
@@ -33,7 +32,7 @@ export function validateAiInferenceCredentials(
 
   if (!hasByok && !hasWorkspace && !hasAnonSession) {
     errors.push(
-      "ai-inference: LLM inference requires SCAN_BYOK_PROVIDER, SCAN_BYOK_MODEL, and SCAN_BYOK_API_KEY, DATAPARADE_WORKSPACE_API_KEY for platform AI, or an anonymous platform AI session",
+      "ai-inference: LLM inference requires SCAN_BYOK_PROVIDER and SCAN_BYOK_API_KEY (SCAN_BYOK_MODEL optional), DATAPARADE_WORKSPACE_API_KEY for platform AI, or an anonymous platform AI session",
     );
   }
 

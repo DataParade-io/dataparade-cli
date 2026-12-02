@@ -19,7 +19,7 @@ describe("resolveProviderConfig", () => {
     const cfg = resolveProviderConfig("anthropic");
     expect(cfg.family).toBe("messages");
     expect(cfg.auth).toBe("x-api-key");
-    expect(cfg.model).toBe("claude-sonnet-4-5");
+    expect(cfg.model).toBe("claude-haiku-5-5");
   });
 
   it("resolves openrouter preset to chat-completions family", () => {
@@ -33,6 +33,7 @@ describe("resolveProviderConfig", () => {
 
   it("resolves gemini preset to generate-content family", () => {
     const cfg = resolveProviderConfig("gemini");
+    expect(cfg.model).toBe("gemini-3.5-flash-lite");
     expect(cfg.family).toBe("generate-content");
     expect(cfg.auth).toBe("query-key");
   });

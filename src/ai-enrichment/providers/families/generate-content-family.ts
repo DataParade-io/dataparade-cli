@@ -61,7 +61,7 @@ export class GenerateContentFamilyProvider implements AiProvider {
         },
       }),
     });
-    const payloadRaw = await readJsonOrWarn(response, "Gemini generateContent");
+    const payloadRaw = await readJsonOrWarn(response, "Gemini generateContent", "Gemini");
     if (payloadRaw == null) return { proposals: [] };
     const payload = payloadRaw as {
       candidates?: Array<{

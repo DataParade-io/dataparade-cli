@@ -2,6 +2,7 @@ import type { ScanConfiguration } from "../types";
 import { resolveAiMode } from "../../config/validate-scan-ai";
 import type { AgentOrchestratorOptions } from "../../ai-enrichment/agent-orchestrator";
 import type { AiProviderId } from "../../ai-enrichment/types";
+import { resolveByokModel } from "../../ai-enrichment/providers/byok-model";
 import { getDataparadeApiBaseUrl } from "../../platform-api/dataparade-api-base-url";
 
 export function buildAgentOrchestratorOptions(
@@ -27,7 +28,7 @@ export function buildAgentOrchestratorOptions(
     model:
       aiMode === "platform"
         ? platformModel
-        : (config.aiModel ?? "gpt-4o-mini"),
+        : resolveByokModel(config.aiProvider ?? "openai", config.aiModel),
     endpoint: config.aiEndpoint,
     apiKey: config.aiApiKey,
     maxTokens: config.aiMaxTokens,

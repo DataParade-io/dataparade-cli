@@ -32,3 +32,40 @@ describe("buildAgentOrchestratorOptions platform anon", () => {
     expect(options.providerConcurrency).toBe(1);
   });
 });
+
+describe("buildAgentOrchestratorOptions BYOK model", () => {
+  const byok = { aiApiKey: "sk-test" } as const;
+
+  it("uses the provider preset default when no model is configured", () => {
+    const options = buildAgentOrchestratorOptions(
+      baseConfig({ ...byok, aiProvider: "anthropic" }),
+      { llmEnabled: true, skipStructuralHeuristics: true },
+    );
+    expect(options.provider).toBe("anthropic");
+    expect(options.model).toBe("claude-haiku-5-5");
+  });
+
+  it("treats the scanner's heuristic placeholder as unset for real providers", () => {
+    const options = buildAgentOrchestratorOptions(
+      baseConfig({ ...byok, aiProvider: "anthropic", aiModel: "heuristic" }),
+      { llmEnabled: true, skipStructuralHeuristics: true },
+    );
+    expect(options.model).toBe("claude-haiku-5-5");
+  });
+
+  it("keeps the model the user configured", () => {
+    const options = buildAgentOrchestratorOptions(
+      baseConfig({ ...byok, aiProvider: "anthropic", aiModel: "claude-sonnet-5-5" }),
+      { llmEnabled: true, skipStructuralHeuristics: true },
+    );
+    expect(options.model).toBe("claude-sonnet-5-5");
+  });
+
+  it("keeps heuristic for the mock provider", () => {
+    const options = buildAgentOrchestratorOptions(
+      baseConfig({ aiProvider: "mock", aiModel: "heuristic", enableAiInference: false }),
+      { llmEnabled: false, skipStructuralHeuristics: false },
+    );
+    expect(options.model).toBe("heuristic");
+  });
+});

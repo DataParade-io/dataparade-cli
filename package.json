@@ -1,6 +1,6 @@
 {
   "name": "@dataparade/cli",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "dataPARADE CLI — scan codebases for privacy and security data flows",
   "publishConfig": {
     "access": "public",

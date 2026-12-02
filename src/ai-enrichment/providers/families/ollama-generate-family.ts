@@ -38,7 +38,7 @@ export class OllamaGenerateFamilyProvider implements AiProvider {
         },
       }),
     });
-    const payloadRaw = await readJsonOrWarn(response, "Local/Ollama");
+    const payloadRaw = await readJsonOrWarn(response, "Local/Ollama", "Ollama");
     if (payloadRaw == null) return { proposals: [] };
     const payload = payloadRaw as {
       response?: unknown;

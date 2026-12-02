@@ -9,8 +9,9 @@ type TokenPricing = {
 const MODEL_PRICING_USD_PER_MILLION: Record<string, TokenPricing> = {
   "gpt-4o-mini": { inputPerMillionUsd: 0.15, outputPerMillionUsd: 0.6 },
   "openai/gpt-4o-mini": { inputPerMillionUsd: 0.15, outputPerMillionUsd: 0.6 },
-  "claude-sonnet-4-5": { inputPerMillionUsd: 3.0, outputPerMillionUsd: 15.0 },
-  "gemini-1.5-flash": { inputPerMillionUsd: 0.075, outputPerMillionUsd: 0.3 },
+  // Claude Haiku 5.5: prompts up to 100K tokens (CLI prompts stay well below that).
+  "claude-haiku-5-5": { inputPerMillionUsd: 0.1, outputPerMillionUsd: 0.5 },
+  "claude-sonnet-5-5": { inputPerMillionUsd: 2.0, outputPerMillionUsd: 10.0 },
 };
 
 function resolvePricing(model: string): TokenPricing | undefined {
@@ -19,7 +20,7 @@ function resolvePricing(model: string): TokenPricing | undefined {
   if (MODEL_PRICING_USD_PER_MILLION[normalized]) {
     return MODEL_PRICING_USD_PER_MILLION[normalized];
   }
-  // Match dated suffixes (for example: claude-sonnet-4-5-20250929).
+  // Match dated suffixes (for example: claude-haiku-5-5-20260101).
   const entry = Object.entries(MODEL_PRICING_USD_PER_MILLION).find(([key]) =>
     normalized.startsWith(`${key}-`),
   );

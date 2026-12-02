@@ -27,6 +27,10 @@ import {
 } from '../../ai-enrichment/red-flags';
 import { generateAgenticProposals } from '../../ai-enrichment/agent-orchestrator';
 import {
+  describeProviderHttpError,
+  drainProviderHttpErrors,
+} from '../../ai-enrichment/providers/provider-runtime';
+import {
   buildProposalTargetComponentIdRemap,
   buildThirdPartyDataFlowSummary,
 } from '../../ai-enrichment/third-party-data-flow';
@@ -296,6 +300,8 @@ async function runScanPipelineInner(
       llmEnabled: true,
       skipStructuralHeuristics: true,
     });
+    // Start the LLM pass with no provider HTTP errors left over from an earlier scan.
+    drainProviderHttpErrors();
 
     inference = await traceDataparadeAiInference({
       provider: orchOptions.provider,
@@ -367,6 +373,10 @@ async function runScanPipelineInner(
       warnings.push(
         `ai-provider: ${providerConfidenceRejected} provider proposal(s) rejected by confidence thresholds.`
       );
+    }
+
+    for (const httpError of drainProviderHttpErrors()) {
+      warnings.push(`ai-provider: ${describeProviderHttpError(httpError)}`);
     }
 
     if (genP.length === 0) {

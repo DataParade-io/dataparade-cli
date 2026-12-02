@@ -14,7 +14,7 @@ import {
   shouldUseChatCompletionsJsonShim,
 } from "../endpoint-resolution";
 import { fetchWithTimeout } from "../fetch-with-timeout";
-import { getProviderPreset } from "../presets";
+import { getProviderPreset, providerDisplayName } from "../presets";
 import { resolveInferApiKey, type ResolvedProviderConfig } from "../resolve-provider";
 import type { AiProvider, AiProviderRequest, AiProviderResult } from "../types";
 
@@ -68,7 +68,7 @@ async function inferViaHttpJsonShim(
     }),
   });
 
-  const payloadRaw = await readJsonOrWarn(response, "Chat completions shim");
+  const payloadRaw = await readJsonOrWarn(response, "Chat completions shim", providerDisplayName(presetId));
   if (payloadRaw == null) return { proposals: [] };
   const payload = payloadRaw as {
     proposals?: unknown;
@@ -162,7 +162,11 @@ export class ChatCompletionsFamilyProvider implements AiProvider {
       },
       body: JSON.stringify(body),
     });
-    const payloadRaw = await readJsonOrWarn(response, "OpenAI chat/completions");
+    const payloadRaw = await readJsonOrWarn(
+      response,
+      "OpenAI chat/completions",
+      providerDisplayName(this.resolved.presetId),
+    );
     if (payloadRaw == null) return { proposals: [] };
     const payload = payloadRaw as {
       choices?: Array<{

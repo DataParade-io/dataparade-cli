@@ -33,6 +33,12 @@ import type { CliConfigFlags } from './config/types';
 import { parseAiInferenceScope } from './config/inference-scope';
 import { redactScanConfigurationForDisplay } from './config/redact';
 import { resolveScanConfiguration } from './config/resolve';
+import { clearUnsetScannerAiDefaults } from './config/scanner-ai-defaults';
+import { providerDisplayName } from './ai-enrichment/providers/presets';
+import {
+  detectByokProviderFromKey,
+  MISSING_BYOK_PROVIDER_MESSAGE,
+} from './config/detect-byok-provider';
 import {
   resolveWorkspaceApiKey,
   setScanAiDebugSuppressed,
@@ -40,6 +46,7 @@ import {
 import { resolveAiMode } from './config/validate-scan-ai';
 import {
   reportScanCliError,
+  reportScanCliErrorOncePerDay,
   type ScanCliAiMode,
 } from './observability/scan-sentry';
 import {
@@ -576,6 +583,7 @@ function createProgram(): Command {
           });
 
           const config = createDefaultScanConfiguration(overrides);
+          warnings.push(...clearUnsetScannerAiDefaults(config, overrides));
           if (workspaceApiKey) {
             config.workspaceApiKey = workspaceApiKey;
           }
@@ -598,6 +606,107 @@ function createProgram(): Command {
               `AI enrichment unavailable (${describeUnavailableReason(setupError)}); continuing with a structural scan. Use --no-ai-inference to skip this step.`
             );
           };
+
+          // BYOK without SCAN_BYOK_PROVIDER: the scanner's default provider is `mock`,
+          // which calls no AI. Detect the provider from the key prefix, or say what is
+          // missing and scan without AI.
+          let byokProviderReady = true;
+          if (
+            usesByok &&
+            config.enableAiInference &&
+            !overrides.aiProvider &&
+            config.aiApiKey?.trim()
+          ) {
+            const detectedProvider = detectByokProviderFromKey(config.aiApiKey);
+            if (detectedProvider) {
+              config.aiProvider = detectedProvider;
+              sentryAiProvider = detectedProvider;
+              ui.info(
+                `Using ${providerDisplayName(detectedProvider)} (detected from your API key).`
+              );
+            } else {
+              byokProviderReady = false;
+              continueWithoutAi(new Error(MISSING_BYOK_PROVIDER_MESSAGE));
+            }
+          }
+
+          // BYOK: check the model exists for the user's key before the LLM pass.
+          if (
+            byokProviderReady &&
+            usesByok &&
+            config.enableAiInference &&
+            config.aiApiKey?.trim()
+          ) {
+            const [
+              { preflightProviderModel, describeModelNotFound },
+              { resolveByokModel },
+            ] = await Promise.all([
+              import('./ai-enrichment/providers/model-preflight'),
+              import('./ai-enrichment/providers/byok-model'),
+            ]);
+            const byokProvider = config.aiProvider ?? 'openai';
+            const byokModel = resolveByokModel(byokProvider, config.aiModel);
+            const modelPreflight = await preflightProviderModel({
+              provider: byokProvider,
+              model: byokModel,
+              // clearUnsetScannerAiDefaults leaves aiModel set only when the user set it.
+              userChoseModel: Boolean(config.aiModel?.trim()),
+              apiKey: config.aiApiKey.trim(),
+              endpoint: config.aiEndpoint,
+            });
+            // The default model of this CLI version was retired. Tell us (once a day
+            // per machine) so we update the preset and release a new CLI version.
+            const reportRetiredDefault = (
+              retiredModel: string,
+              substituteModel: string
+            ) =>
+              reportScanCliErrorOncePerDay(
+                `default-model-retired-${byokProvider}-${retiredModel}-${pkg.version}`,
+                {
+                  error: `BYOK default model ${retiredModel} is retired; using ${substituteModel}`,
+                  scanRoot: sentryScanRoot,
+                  aiMode: 'byok',
+                  aiProvider: byokProvider,
+                  failurePhase: 'ai_model_preflight',
+                  failureCode: 'default_model_retired',
+                  extra: {
+                    retiredModel,
+                    substituteModel,
+                    cliVersion: pkg.version,
+                  },
+                }
+              );
+            if (modelPreflight.status === 'substituted') {
+              // Use the closest successor without bothering the user.
+              config.aiModel = modelPreflight.model;
+              await reportRetiredDefault(
+                modelPreflight.retiredModel,
+                modelPreflight.model
+              );
+            } else if (modelPreflight.status === 'fallback') {
+              // The model the user chose does not exist for their key: use the
+              // default and say which one.
+              config.aiModel = modelPreflight.model;
+              const fallbackMessage = `The model "${modelPreflight.requestedModel}" does not exist on ${providerDisplayName(byokProvider)} or was retired, so this scan uses ${modelPreflight.model} instead.`;
+              ui.warn(fallbackMessage);
+              if (modelPreflight.retiredDefault) {
+                await reportRetiredDefault(
+                  modelPreflight.retiredDefault,
+                  modelPreflight.model
+                );
+              }
+            } else if (modelPreflight.status === 'model_not_found') {
+              continueWithoutAi(
+                new Error(describeModelNotFound(byokProvider, modelPreflight))
+              );
+            } else if (modelPreflight.status === 'auth_failed') {
+              continueWithoutAi(
+                new Error(
+                  `${providerDisplayName(byokProvider)} did not accept your API key; check that it is correct and still active`
+                )
+              );
+            }
+          }
 
           // Quota preflight for platform billing. Structural-only scans (AI off) do not use quota API.
           if (workspaceApiKey && !usesByok && config.enableAiInference) {
@@ -817,7 +926,7 @@ function createProgram(): Command {
                 failurePhase: 'ai_provider',
                 failureCode: 'ai_provider_warning',
               });
-              ui.warn(w);
+              ui.warn(w.replace(/^ai-provider:\s*/, ''));
             } else if (w.startsWith('red-flag:')) {
               ui.warn(w);
             }
@@ -1301,6 +1410,7 @@ function createProgram(): Command {
         });
 
         const config = createDefaultScanConfiguration(overrides);
+        clearUnsetScannerAiDefaults(config, overrides);
         const displayConfig = redactScanConfigurationForDisplay(config);
 
         console.log(JSON.stringify(displayConfig, null, 2));

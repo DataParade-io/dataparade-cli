@@ -36,14 +36,14 @@ export const AI_PROVIDER_PRESETS: Record<AiProviderId, AiProviderPresetDefinitio
     family: "messages",
     defaultEndpoint: "https://api.anthropic.com/v1/messages",
     auth: "x-api-key",
-    defaultModel: "claude-sonnet-4-5",
+    defaultModel: "claude-haiku-5-5",
     structuredOutput: "prompt-only",
   },
   gemini: {
     family: "generate-content",
     defaultEndpoint: "https://generativelanguage.googleapis.com/v1beta/models",
     auth: "query-key",
-    defaultModel: "gemini-1.5-flash",
+    defaultModel: "gemini-3.5-flash-lite",
     structuredOutput: "gemini-json-mime",
   },
   openrouter: {
@@ -67,6 +67,20 @@ export const AI_PROVIDER_PRESETS: Record<AiProviderId, AiProviderPresetDefinitio
     defaultModel: "heuristic",
   },
 };
+
+const PROVIDER_DISPLAY_NAMES: Record<AiProviderId, string> = {
+  openai: "OpenAI",
+  anthropic: "Anthropic",
+  gemini: "Gemini",
+  openrouter: "OpenRouter",
+  local: "Ollama",
+  mock: "mock",
+};
+
+/** Provider name for messages shown to users ("Anthropic", not "anthropic"). */
+export function providerDisplayName(presetId: AiProviderId | string): string {
+  return PROVIDER_DISPLAY_NAMES[presetId as AiProviderId] ?? presetId;
+}
 
 export function getProviderPreset(presetId: AiProviderId): AiProviderPresetDefinition {
   return AI_PROVIDER_PRESETS[presetId];

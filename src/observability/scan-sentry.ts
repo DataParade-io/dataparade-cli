@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import * as Sentry from "@sentry/node";
 
 /** Same project as backend; override with SENTRY_DSN or disable with SCAN_SENTRY_ENABLED=false. */
@@ -91,6 +94,40 @@ export async function reportScanCliError(
       reportErr instanceof Error ? reportErr.message : String(reportErr);
      
     console.warn(`[scan] failed to report error to Sentry: ${detail}`);
+  }
+}
+
+const REPORT_ONCE_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/** @internal Exported for tests. */
+export function reportOnceMarkerPath(key: string): string {
+  const safeKey = key.replace(/[^a-zA-Z0-9._-]+/g, "_").slice(0, 120);
+  return path.join(os.tmpdir(), "dataparade-cli", `sentry-once-${safeKey}`);
+}
+
+/**
+ * {@link reportScanCliError}, at most once per `key` per machine per 24 hours, so an
+ * event that every scan would trigger (a retired default model) does not fill the
+ * Sentry quota. Uses a marker file in the OS temp dir; if it cannot be read or
+ * written, reports anyway. Never throws.
+ */
+export async function reportScanCliErrorOncePerDay(
+  key: string,
+  input: ReportScanCliErrorInput,
+): Promise<void> {
+  const marker = reportOnceMarkerPath(key);
+  try {
+    const stat = fs.statSync(marker);
+    if (Date.now() - stat.mtimeMs < REPORT_ONCE_WINDOW_MS) return;
+  } catch {
+    // No marker yet (or unreadable): report.
+  }
+  await reportScanCliError(input);
+  try {
+    fs.mkdirSync(path.dirname(marker), { recursive: true });
+    fs.writeFileSync(marker, new Date().toISOString());
+  } catch {
+    // Best effort: without a marker the next scan reports again.
   }
 }
 

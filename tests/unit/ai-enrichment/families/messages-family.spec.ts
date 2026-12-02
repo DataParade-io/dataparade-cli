@@ -1,5 +1,6 @@
 import { MessagesFamilyProvider } from "../../../../src/ai-enrichment/providers/families/messages-family";
 import { resolveProviderConfig } from "../../../../src/ai-enrichment/providers/resolve-provider";
+import { drainProviderHttpErrors } from "../../../../src/ai-enrichment/providers/provider-runtime";
 
 describe("MessagesFamilyProvider", () => {
   const originalFetch = global.fetch;
@@ -147,5 +148,53 @@ describe("MessagesFamilyProvider", () => {
       apiKey: "sk-ant-bad",
     });
     expect(out).toEqual({ proposals: [] });
+  });
+
+  it.each([undefined, 0.1, 0.7])(
+    "never sends temperature (request temperature %p)",
+    async (temperature) => {
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          content: [{ type: "text", text: '{"proposals":[]}' }],
+          stop_reason: "end_turn",
+        }),
+      }) as unknown as typeof fetch;
+
+      await provider().infer({
+        prompt: "{}",
+        model: "claude-haiku-5-5",
+        apiKey: "sk-ant-test",
+        temperature,
+      });
+
+      const body = JSON.parse(String((global.fetch as jest.Mock).mock.calls[0][1]?.body));
+      expect(body).not.toHaveProperty("temperature");
+      expect(body.model).toBe("claude-haiku-5-5");
+    },
+  );
+
+  it("records the provider's HTTP error message for the scan warnings", async () => {
+    drainProviderHttpErrors();
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: false,
+      status: 400,
+      text: async () =>
+        '{"type":"error","error":{"type":"invalid_request_error","message":"`temperature` is deprecated for this model."}}',
+    }) as unknown as typeof fetch;
+
+    const p = provider();
+    await p.infer({ prompt: "{}", model: "claude-sonnet-5-5", apiKey: "sk-ant-test" });
+    await p.infer({ prompt: "{}", model: "claude-sonnet-5-5", apiKey: "sk-ant-test" });
+
+    expect(drainProviderHttpErrors()).toEqual([
+      {
+        providerName: "Anthropic",
+        status: 400,
+        message: "`temperature` is deprecated for this model.",
+        count: 2,
+      },
+    ]);
+    expect(drainProviderHttpErrors()).toEqual([]);
   });
 });

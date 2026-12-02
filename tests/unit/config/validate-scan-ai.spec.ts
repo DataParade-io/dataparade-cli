@@ -37,6 +37,16 @@ describe("validate-scan-ai", () => {
     }))).toBe("byok");
   });
 
+  it("accepts BYOK without a model (the provider preset default applies)", () => {
+    const config = baseConfig({
+      enableAiInference: true,
+      aiProvider: "anthropic",
+      aiApiKey: "sk-ant-test",
+    });
+    expect(validateAiInferenceCredentials(config)).toEqual([]);
+    expect(resolveAiMode(config)).toBe("byok");
+  });
+
   it("accepts workspace key with job id for platform mode", () => {
     const config = baseConfig({
       enableAiInference: true,
