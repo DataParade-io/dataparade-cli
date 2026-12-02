@@ -49,7 +49,7 @@ describe("buildScanIdentities", () => {
     }
   });
 
-  it("splits component keys into parts for app, terraform and managed components", () => {
+  it("splits component keys into parts for app, vendor, terraform and managed components", () => {
     const byName = (name: string) => ids.components.get(scan.components.find((c) => c.name === name)!.id)!;
     expect(byName("API ")).toEqual({
       kind: "component",
@@ -57,16 +57,21 @@ describe("buildScanIdentities", () => {
       parts: { scheme: "app", section: "backend", type: "asset", subType: "service", file: "src/api.ts", name: "api" },
     });
     expect(byName("bucket").parts).toEqual({ scheme: "tf", terraformAddress: "aws_s3_bucket.files" });
+    expect(byName("AWS")).toEqual({
+      kind: "component",
+      key: "vendor:third_party|aws",
+      parts: { scheme: "vendor", type: "third_party", name: "aws" },
+    });
     expect(byName("Postgres")).toMatchObject({
-      key: "managed:{app:backend|third_party|cloud_provider|infra/aws.ts|aws}|postgres|backend",
-      parts: { scheme: "managed", provider: "app:backend|third_party|cloud_provider|infra/aws.ts|aws", serviceKey: "postgres", section: "backend" },
+      key: "managed:{vendor:third_party|aws}|postgres|backend",
+      parts: { scheme: "managed", provider: "vendor:third_party|aws", serviceKey: "postgres", section: "backend" },
     });
   });
 
   it("splits flow keys into parts", () => {
     expect(ids.dataFlows.get(scan.dataFlows[0].id)!.parts).toEqual({
       source: "app:backend|asset|service|src/api.ts|api",
-      target: "managed:{app:backend|third_party|cloud_provider|infra/aws.ts|aws}|postgres|backend",
+      target: "managed:{vendor:third_party|aws}|postgres|backend",
       type: "api_call",
       method: "POST",
       endpoint: "/users",
@@ -132,7 +137,7 @@ describe("buildScanIdentities", () => {
     const ids = buildScanIdentities(scan.components, [], scrub);
     const db = scan.components.find((c) => c.name === "Postgres")!;
     const identity = ids.components.get(db.id)!;
-    expect(identity.parts.provider).toBe("app:<unsectioned>|third_party||infra/aws.ts|aws");
+    expect(identity.parts.provider).toBe("vendor:third_party|aws");
     expect(identity.key).toBe(`managed:{${identity.parts.provider}}|postgres|<unsectioned>`);
     expect(db.id).toBe(hash("cmp_", identity.key));
   });

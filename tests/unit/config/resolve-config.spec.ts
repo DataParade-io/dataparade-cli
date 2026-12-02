@@ -7,14 +7,14 @@ import { resolveScanConfiguration } from "../../../src/config/resolve";
 describe("resolveScanConfiguration", () => {
   const cwd = path.join(__dirname, "..", "..", "..");
 
-  it("returns empty overrides when no config file, env, or flags are present", () => {
+  it("turns AI inference off and sets nothing else when no config file, env, or flags are present", () => {
     const { overrides, warnings } = resolveScanConfiguration({
       cwd,
       flags: {},
     });
 
     expect(warnings).toEqual([]);
-    expect(overrides).toEqual({});
+    expect(overrides).toEqual({ enableAiInference: false });
   });
 
   it("normalizes minimumConfidence from flags", () => {
@@ -144,7 +144,7 @@ describe("resolveScanConfiguration", () => {
     }
   });
 
-  it("does not set enableAiInference from BYOK envs alone (default comes from createDefaultScanConfiguration)", () => {
+  it("keeps AI inference off when only BYOK envs are set", () => {
     const prevProvider = process.env.SCAN_BYOK_PROVIDER;
     const prevModel = process.env.SCAN_BYOK_MODEL;
     const prevKey = process.env.SCAN_BYOK_API_KEY;
@@ -155,7 +155,7 @@ describe("resolveScanConfiguration", () => {
     delete process.env.SCAN_AI_INFERENCE;
     try {
       const { overrides } = resolveScanConfiguration({ cwd, flags: {} });
-      expect(overrides.enableAiInference).toBeUndefined();
+      expect(overrides.enableAiInference).toBe(false);
     } finally {
       if (prevProvider === undefined) delete process.env.SCAN_BYOK_PROVIDER;
       else process.env.SCAN_BYOK_PROVIDER = prevProvider;

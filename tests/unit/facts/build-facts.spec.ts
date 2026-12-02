@@ -105,7 +105,7 @@ describe("buildFacts", () => {
     expect([...dataItemFiles.keys()].sort()).toEqual(["data-items/credit-card.json", "data-items/pd-emailaddress.json"]);
   });
 
-  it("puts every occurrence once, in its data item file, with group, code refs and declaration", () => {
+  it("puts every occurrence once, in its data item file, with group, code refs and declaration, and without the source line", () => {
     const email = dataItemFiles.get("data-items/pd-emailaddress.json");
     expect(email?.groups).toEqual(facts.dataItems.find((i) => i.name === "pd:EmailAddress")?.groups);
     expect(email?.occurrences.map((o) => o.id)).toEqual([
@@ -117,10 +117,10 @@ describe("buildFacts", () => {
     expect(first).toMatchObject({
       groupId: "group:pd:EmailAddress:customer",
       filePath: "src/api.ts",
-      code: "const email",
       codeRefs: [{ nodeId: "src_api_ts_handler", kind: "function", filePath: "src/api.ts", line: 3 }],
       declaredBy: { id: "occurrence:pd:EmailAddress:src/api.ts:3", kind: "const" },
     });
+    expect(email?.occurrences.every((occurrence) => !("code" in occurrence))).toBe(true);
     expect(email?.occurrences.find((o) => o.id.endsWith("abs.ts:9"))?.groupId).toBeNull();
     expect(dataItemFiles.get("data-items/credit-card.json")?.occurrences[0].location).toBe("comment");
     expect(JSON.stringify(facts)).not.toContain("occurrence:pd:EmailAddress:src/api.ts:4");

@@ -11,6 +11,7 @@ import {
 import type { ScanResult } from '../core/types';
 import type { ScanRedFlag } from '../ai-enrichment/red-flags';
 import type { DataflowHierarchy } from './c4-hierarchy';
+import { removeSourceCodeFromScanOutput } from './remove-source-code-from-scan-output';
 
 export interface BuildDataflowWrapperOptions {
   /**
@@ -84,11 +85,11 @@ export function buildDataflowWrapper(
     (metadata as Record<string, unknown>).hierarchy = options.hierarchy;
   }
 
-  return {
+  return removeSourceCodeFromScanOutput({
     schemaVersion,
     graph,
     metadata,
-  };
+  });
 }
 
 export interface WriteDataflowJsonOptions {

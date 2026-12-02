@@ -214,7 +214,7 @@ export function resolveScanConfiguration(
   const { cwd, flags } = options;
 
   const warnings: string[] = [];
-  const overrides: Partial<ScanConfiguration> = {};
+  const overrides: Partial<ScanConfiguration> = { enableAiInference: false };
 
   // 1) Config file (lowest precedence)
   try {

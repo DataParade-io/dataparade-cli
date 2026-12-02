@@ -131,11 +131,32 @@ async function* projectRecords(
   yield* walk(options.target, rules);
 }
 
+class IncompleteSensitiveScanError extends Error {
+  constructor(readonly rulesStatus: string) {
+    super('Incomplete sensitive scan');
+  }
+}
+
+function describeWhySensitiveScanDidNotRun(sensitiveScanError: unknown): string {
+  const errorCode = (sensitiveScanError as NodeJS.ErrnoException | undefined)?.code;
+  if (errorCode === 'ENOENT') {
+    return 'LeftBlock was not found on your PATH (or at DATAPARADE_LEFTBLOCK).';
+  }
+  if (
+    sensitiveScanError instanceof IncompleteSensitiveScanError &&
+    sensitiveScanError.rulesStatus === 'unavailable'
+  ) {
+    return 'LeftBlock ran, but its secret rules could not run. Check that Gitleaks is installed.';
+  }
+  return 'LeftBlock did not finish. Check that compatible LeftBlock and Gitleaks versions are installed.';
+}
+
 /** A separate local artifact. Nothing here is passed to the structural scanner. */
 export async function writeProjectSensitiveScan(
   dataflowOutputPath: string,
   options: ProjectScan,
-  warn: (message: string) => void
+  warn: (message: string) => void,
+  reportSensitiveScanDidNotRun: (reasonForPerson: string) => void = () => {}
 ): Promise<number | undefined> {
   const coverage = {
     filesScanned: 0,
@@ -151,6 +172,10 @@ export async function writeProjectSensitiveScan(
     coverage,
   };
   let report: object = unavailable;
+  const recordWhySensitiveScanDidNotRun = (reasonForPerson: string): void => {
+    report = { ...unavailable, reason: reasonForPerson };
+    reportSensitiveScanDidNotRun(reasonForPerson);
+  };
   let findingCount: number | undefined;
   if (options.enabled) {
     try {
@@ -172,7 +197,7 @@ export async function writeProjectSensitiveScan(
         parsed.rules.status !== 'completed' ||
         parsed.findings.some((f) => !selected.has(f.id))
       ) {
-        throw new Error('Incomplete sensitive scan');
+        throw new IncompleteSensitiveScanError(parsed.rules.status);
       }
       const warning = modelWarning(parsed);
       if (warning) warn(warning);
@@ -190,9 +215,12 @@ export async function writeProjectSensitiveScan(
         coverage,
       };
       findingCount = parsed.findings.length;
-    } catch {
+    } catch (sensitiveScanError) {
       warn(
         'LeftBlock could not complete the sensitive scan. Check that compatible LeftBlock and Gitleaks are installed.'
+      );
+      recordWhySensitiveScanDidNotRun(
+        describeWhySensitiveScanDidNotRun(sensitiveScanError)
       );
     }
   }

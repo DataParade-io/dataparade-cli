@@ -79,6 +79,10 @@ function componentParts(
   if (baseKey.startsWith("tf:")) {
     return { scheme: "tf", terraformAddress: String(props.terraform_address ?? "").trim() };
   }
+  // One node per vendor across the repository (DATAP-966): the key names only the vendor, never a section or file.
+  if (baseKey.startsWith("vendor:")) {
+    return { scheme: "vendor", type: component.type, name: normalizeName(component.name) };
+  }
   if (baseKey.startsWith("managed:")) {
     const providerId = String(props.managed_by_provider ?? "").trim();
     const providerKey = baseKeyById.get(providerId);

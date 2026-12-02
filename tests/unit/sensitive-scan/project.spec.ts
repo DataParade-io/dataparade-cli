@@ -111,3 +111,76 @@ it('keeps rule locations when the model is unavailable and scopes the input file
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+describe('says why the sensitive scan did not run (DATAP-970)', () => {
+  async function runSensitiveScanInEmptyProject(): Promise<{
+    reasonsReported: string[];
+    writtenReport: { reason?: string; rules: { status: string } };
+  }> {
+    const projectRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'dataparade-sensitive-scan-'));
+    try {
+      const outputDirectory = path.join(projectRoot, '.dataparade');
+      await fs.mkdir(outputDirectory);
+      const reasonsReported: string[] = [];
+      await writeProjectSensitiveScan(
+        path.join(outputDirectory, 'dataflow.json'),
+        { root: projectRoot, target: projectRoot, excludes: [], modelMode: 'off', enabled: true },
+        jest.fn(),
+        (reasonForPerson) => reasonsReported.push(reasonForPerson)
+      );
+      const writtenReport = JSON.parse(
+        await fs.readFile(path.join(outputDirectory, 'sensitive-findings.json'), 'utf8')
+      );
+      return { reasonsReported, writtenReport };
+    } finally {
+      await fs.rm(projectRoot, { recursive: true, force: true });
+    }
+  }
+
+  it('reports that LeftBlock is not installed when it cannot be started', async () => {
+    jest
+      .mocked(runLocalScanner)
+      .mockRejectedValueOnce(Object.assign(new Error('spawn leftblock ENOENT'), { code: 'ENOENT' }));
+
+    const { reasonsReported, writtenReport } = await runSensitiveScanInEmptyProject();
+
+    expect(reasonsReported).toEqual(['LeftBlock was not found on your PATH (or at DATAPARADE_LEFTBLOCK).']);
+    expect(writtenReport.reason).toBe(reasonsReported[0]);
+    expect(writtenReport.rules.status).toBe('error');
+  });
+
+  it('points at Gitleaks when LeftBlock runs but its rules are unavailable', async () => {
+    jest.mocked(runLocalScanner).mockResolvedValueOnce({
+      code: 0,
+      output: JSON.stringify({
+        schemaVersion: 1,
+        rules: { status: 'unavailable' },
+        privacyFilter: { status: 'disabled' },
+        findings: [],
+      }),
+    });
+
+    const { reasonsReported } = await runSensitiveScanInEmptyProject();
+
+    expect(reasonsReported).toEqual([
+      'LeftBlock ran, but its secret rules could not run. Check that Gitleaks is installed.',
+    ]);
+  });
+
+  it('reports nothing when the sensitive scan completes', async () => {
+    jest.mocked(runLocalScanner).mockResolvedValueOnce({
+      code: 0,
+      output: JSON.stringify({
+        schemaVersion: 1,
+        rules: { status: 'completed', findingCount: 0 },
+        privacyFilter: { status: 'disabled' },
+        findings: [],
+      }),
+    });
+
+    const { reasonsReported, writtenReport } = await runSensitiveScanInEmptyProject();
+
+    expect(reasonsReported).toEqual([]);
+    expect(writtenReport.reason).toBeUndefined();
+  });
+});

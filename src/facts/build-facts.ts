@@ -221,7 +221,6 @@ export function buildFacts(input: BuildFactsInput): BuiltFacts {
         filePath: scrub(o.filePath),
         startLine: o.startLine,
         endLine: o.endLine,
-        ...(o.code !== undefined ? { code: o.code } : {}),
         labels: [...o.labels],
         ...(o.location ? { location: o.location } : {}),
         codeRefs: refsFor(id),

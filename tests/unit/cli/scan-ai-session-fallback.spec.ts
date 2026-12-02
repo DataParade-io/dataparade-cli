@@ -157,6 +157,7 @@ describe('scan keeps going when AI enrichment or upload is unavailable', () => {
       'scan',
       projectDir,
       '--no-ai-inference',
+      '--upload',
       '--output',
       outputPath,
     ]);
@@ -183,6 +184,7 @@ describe('scan keeps going when AI enrichment or upload is unavailable', () => {
       'scan',
       projectDir,
       '--no-ai-inference',
+      '--upload',
       '--output',
       outputPath,
     ]);

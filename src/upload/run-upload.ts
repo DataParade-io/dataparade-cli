@@ -9,10 +9,22 @@ import {
   buildImportPreviewUrl,
 } from './build-preview-url';
 import type { RunDataflowUploadInput, RunDataflowUploadResult } from './types';
+import {
+  removeSourceCodeFromScanOutput,
+  removeSourceCodeFromScanOutputJsonText,
+} from '../output/remove-source-code-from-scan-output';
 
 export async function runDataflowUpload(
-  input: RunDataflowUploadInput
+  inputThatMayContainSourceCode: RunDataflowUploadInput
 ): Promise<RunDataflowUploadResult> {
+  const input: RunDataflowUploadInput = {
+    ...inputThatMayContainSourceCode,
+    dataflow: removeSourceCodeFromScanOutput(inputThatMayContainSourceCode.dataflow),
+    files: inputThatMayContainSourceCode.files?.map((scanFile) => ({
+      ...scanFile,
+      content: removeSourceCodeFromScanOutputJsonText(scanFile.content),
+    })),
+  };
   const prefix = input.logPrefix ?? '[upload]';
   const command = input.command ?? 'scan';
   const sessionId = input.cliUsageSessionId?.trim();

@@ -30,6 +30,9 @@ async function loadClack(): Promise<ClackPrompts> {
 }
 
 // ESC [ … m — built without a literal control char so eslint no-control-regex is happy.
+const SENSITIVE_SCAN_SETUP_DOCS_URL =
+  'https://github.com/DataParade-io/dataparade-cli#sensitive-information-scans';
+
 const ANSI_PATTERN = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
 
 type SpinnerHandle = {
@@ -155,6 +158,8 @@ export class ScanProgressRenderer {
   private previewUrl: string | undefined;
   private previewNotice: string | undefined;
   private uploadFailure: ScanUploadFailure | undefined;
+  private reasonSensitiveScanDidNotRun: string | undefined;
+  private uploadCommandWhenNothingWasUploaded: string | undefined;
 
   constructor(
     options: ScanProgressRendererOptions,
@@ -336,6 +341,22 @@ export class ScanProgressRenderer {
     this.uploadFailure = failure;
   }
 
+  /**
+   * The secret and sensitive-data scan was asked for but did not run. finish() says so
+   * instead of closing as if everything ran (DATAP-970).
+   */
+  onSensitiveScanDidNotRun(reasonForPerson: string): void {
+    this.reasonSensitiveScanDidNotRun = reasonForPerson;
+  }
+
+  /**
+   * No workspace key and no --upload: nothing left the machine. finish() says so and
+   * prints the command that uploads the scan as an anonymous preview (DATAP-964).
+   */
+  onUploadSkippedWithoutWorkspaceKey(uploadCommand: string): void {
+    this.uploadCommandWhenNothingWasUploaded = uploadCommand;
+  }
+
   /** One plain informational line, e.g. how many files the scan walks. */
   info(message: string): void {
     this.start();
@@ -407,8 +428,24 @@ export class ScanProgressRenderer {
       if (this.useClack && this.previewNotice) {
         nextSteps.push(this.previewNotice);
       }
+    } else if (this.uploadCommandWhenNothingWasUploaded) {
+      nextSteps.push(
+        `Nothing was uploaded. To open this diagram in DataParade, run:\n    ${this.uploadCommandWhenNothingWasUploaded}`
+      );
+      nextSteps.push(
+        'That uploads the diagram: components, data flows, file paths and line numbers. Source code is never uploaded.'
+      );
     } else {
       nextSteps.push('Jump into DataParade to keep editing the diagram.');
+    }
+
+    if (this.reasonSensitiveScanDidNotRun) {
+      nextSteps.push(
+        `The secret scan did not run: ${this.reasonSensitiveScanDidNotRun} No secret or sensitive-data findings were produced. To set it up, see ${SENSITIVE_SCAN_SETUP_DOCS_URL}`
+      );
+      if (closing === 'All done — nice work.') {
+        closing = 'Scan finished without the secret scan.';
+      }
     }
 
     if (this.useClack) {

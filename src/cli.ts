@@ -156,10 +156,6 @@ export function describeAutoUploadFailure(
   dataflowOutputPath: string,
   hasWorkspaceApiKey: boolean
 ): ScanUploadFailure {
-  const relative = pathModule.relative(process.cwd(), dataflowOutputPath);
-  const target =
-    relative && !relative.startsWith('..') ? relative : dataflowOutputPath;
-  const quoted = /\s/.test(target) ? `"${target}"` : target;
   const status =
     uploadError && typeof uploadError === 'object' && 'status' in uploadError
       ? (uploadError as { status?: unknown }).status
@@ -169,12 +165,29 @@ export function describeAutoUploadFailure(
     status === 429 || /too many anonymous cli scans/i.test(message);
   return {
     reason: describeUnavailableReason(uploadError),
-    retryCommand: `dataparade upload ${quoted}`,
+    retryCommand: formatUploadCommandForDataflowPath(dataflowOutputPath),
     hint:
       rateLimited && !hasWorkspaceApiKey
         ? 'Anonymous uploads are limited per IP address. To avoid the limit, set DATAPARADE_WORKSPACE_API_KEY (from Workspace → Access keys in DataParade) and run the upload again.'
         : undefined,
   };
+}
+
+export function formatUploadCommandForDataflowPath(dataflowOutputPath: string): string {
+  const relative = pathModule.relative(process.cwd(), dataflowOutputPath);
+  const target =
+    relative && !relative.startsWith('..') ? relative : dataflowOutputPath;
+  const quoted = /\s/.test(target) ? `"${target}"` : target;
+  return `dataparade upload ${quoted}`;
+}
+
+export function shouldUploadAfterScan(uploadDecisionInputs: {
+  hasWorkspaceApiKey: boolean;
+  uploadRequestedByFlag: boolean;
+  skipAutoUploadRequested: boolean;
+}): boolean {
+  if (uploadDecisionInputs.skipAutoUploadRequested) return false;
+  return uploadDecisionInputs.hasWorkspaceApiKey || uploadDecisionInputs.uploadRequestedByFlag;
 }
 
 function formatUsd(value: number | undefined): string {
@@ -248,9 +261,9 @@ function createProgram(): Command {
     )
     .option(
       '--ai-inference',
-      'Enable post-scan AI inference (default: on; SCAN_AI_INFERENCE=false also disables)'
+      'Send files to an AI model to fill in more properties (default: off; SCAN_AI_INFERENCE=true also enables)'
     )
-    .option('--no-ai-inference', 'Disable post-scan AI inference')
+    .option('--no-ai-inference', 'Do not run AI inference (the default)')
     .option(
       '--ai-provider <provider>',
       `AI provider: ${AI_PROVIDER_IDS.join('|')}`
@@ -284,8 +297,12 @@ function createProgram(): Command {
     )
     .option('--byok-model <model>', 'BYOK model name (env: SCAN_BYOK_MODEL)')
     .option(
+      '--upload',
+      'Upload the scan to DataParade after it finishes, as an anonymous preview when no workspace key is set (no source code is uploaded)'
+    )
+    .option(
       '--skip-auto-upload',
-      'Do not upload dataflow.json to the dashboard after scan (env: DATAPARADE_SKIP_AUTO_UPLOAD)'
+      'Do not upload the scan even when a workspace key is set (env: DATAPARADE_SKIP_AUTO_UPLOAD)'
     )
     .option(
       '--git-context <json>',
@@ -329,6 +346,7 @@ function createProgram(): Command {
           byokProvider?: AiProviderId;
           byokModel?: string;
           skipAutoUpload?: boolean;
+          upload?: boolean;
           structureGraph?: boolean;
           gitContext?: string;
         }
@@ -922,7 +940,7 @@ function createProgram(): Command {
                 excludes: config.excludePaths ?? [],
                 modelMode: options.privacyFilter,
                 enabled: options.sensitiveScan !== false,
-              }, message => ui.warn(message));
+              }, message => ui.warn(message), reasonForPerson => ui.onSensitiveScanDidNotRun(reasonForPerson));
               if (sensitiveFindings !== undefined) {
                 ui.sensitiveScanMessage(`LeftBlock reported ${sensitiveFindings} sensitive information finding(s).`);
               }
@@ -940,10 +958,19 @@ function createProgram(): Command {
               console.log(
                 `[scan] facts.json, threat-model.json${provenanceWritten ? ', provenance.jsonld' : ''} and data-items/ written to ${layout.dir}`
               );
-              const skipAutoUpload =
-                Boolean(options.skipAutoUpload) ||
-                resolveSkipAutoUpload(process.env);
-              if (!skipAutoUpload) {
+              const uploadAfterScan = shouldUploadAfterScan({
+                hasWorkspaceApiKey: Boolean(workspaceApiKey),
+                uploadRequestedByFlag: Boolean(options.upload),
+                skipAutoUploadRequested:
+                  Boolean(options.skipAutoUpload) ||
+                  resolveSkipAutoUpload(process.env),
+              });
+              if (!uploadAfterScan && !workspaceApiKey) {
+                ui.onUploadSkippedWithoutWorkspaceKey(
+                  formatUploadCommandForDataflowPath(dataflowOutputPath)
+                );
+              }
+              if (uploadAfterScan) {
                 try {
                   const { runDataflowUpload } =
                     await import('./upload/run-upload');
