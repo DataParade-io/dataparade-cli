@@ -39,6 +39,10 @@ export interface BuildDataflowWrapperOptions {
    * Component ids must equal `graph` node ids (see `buildDataflowHierarchy`).
    */
   hierarchy?: DataflowHierarchy;
+  /** CLI version, written under `metadata.cliVersion`. */
+  cliVersion?: string;
+  /** Scanner version (commit), written under `metadata.scannerVersion`. */
+  scannerVersion?: string;
 }
 
 /**
@@ -61,6 +65,10 @@ export function buildDataflowWrapper(
     filesScanned: scanResult.filesScanned,
     scanDurationMs: scanResult.scanDurationMs,
     ...(projectName ? { projectName } : {}),
+    ...(options.cliVersion ? { cliVersion: options.cliVersion } : {}),
+    ...(options.scannerVersion
+      ? { scannerVersion: options.scannerVersion }
+      : {}),
   };
 
   if (scanResult.aiInferenceSummary) {
@@ -117,6 +125,10 @@ export interface WriteDataflowJsonOptions {
   gitContext?: GitContextSchema;
   /** C4 hierarchy for `metadata.hierarchy`. */
   hierarchy?: DataflowHierarchy;
+  /** CLI version for `metadata.cliVersion`. */
+  cliVersion?: string;
+  /** Scanner version for `metadata.scannerVersion`. */
+  scannerVersion?: string;
 }
 
 /**
@@ -141,6 +153,8 @@ export function writeDataflowJson(options: WriteDataflowJsonOptions): void {
     redFlags,
     gitContext,
     hierarchy,
+    cliVersion,
+    scannerVersion,
   } = options;
 
   const wrapper = buildDataflowWrapper(scanResult, graph, {
@@ -149,6 +163,8 @@ export function writeDataflowJson(options: WriteDataflowJsonOptions): void {
     redFlags,
     gitContext,
     hierarchy,
+    cliVersion,
+    scannerVersion,
   });
 
   const validation = validateDataflowJson(wrapper);

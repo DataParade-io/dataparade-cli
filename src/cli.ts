@@ -1014,6 +1014,8 @@ function createProgram(): Command {
                 redFlags,
                 gitContext: parsedGitContext,
                 hierarchy,
+                cliVersion: pkg.version,
+                scannerVersion: scannerVersionFromPackage(),
               });
 
               const builtScanFacts = writeScanFacts(layout, {
@@ -1091,6 +1093,8 @@ function createProgram(): Command {
                       redFlags,
                       gitContext: parsedGitContext,
                       hierarchy,
+                      cliVersion: pkg.version,
+                      scannerVersion: scannerVersionFromPackage(),
                     }
                   );
                   const files = collectScanUploadFiles(dataflowOutputPath);

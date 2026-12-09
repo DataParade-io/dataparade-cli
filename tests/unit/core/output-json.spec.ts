@@ -69,6 +69,35 @@ describe("output/json - DP-P0-CLI-403", () => {
     fs.unlinkSync(outputPath);
   });
 
+  it("records the CLI and scanner versions in metadata, and leaves them out when not given", async () => {
+    const fixturesRoot = path.join(__dirname, "..", "..", "fixtures", "typescript-basic");
+    const config = createDefaultScanConfiguration({ enableAiInference: false });
+    const { scanResult } = await runScanPipeline(fixturesRoot, config);
+    const graph = buildDiagramGraphFromScanResult(scanResult);
+
+    const kbDir = fs.mkdtempSync(path.join(os.tmpdir(), "dp-versions-"));
+    const outputPath = path.join(kbDir, "dataflow.json");
+    try {
+      writeDataflowJson({
+        scanResult,
+        graph,
+        outputPath,
+        cliVersion: "0.0.40",
+        scannerVersion: "a1b2c3d4e5f6",
+      });
+      const written = JSON.parse(fs.readFileSync(outputPath, "utf8"));
+      expect(validateDataflowJson(written).ok).toBe(true);
+      expect(written.metadata.cliVersion).toBe("0.0.40");
+      expect(written.metadata.scannerVersion).toBe("a1b2c3d4e5f6");
+    } finally {
+      fs.rmSync(kbDir, { recursive: true, force: true });
+    }
+
+    const withoutVersions = buildDataflowWrapper(scanResult, graph);
+    expect(withoutVersions.metadata).not.toHaveProperty("cliVersion");
+    expect(withoutVersions.metadata).not.toHaveProperty("scannerVersion");
+  });
+
   it("creates a missing output folder (e.g. a new <repo>/.dataparade knowledge base)", async () => {
     const fixturesRoot = path.join(__dirname, "..", "..", "fixtures", "typescript-basic");
     const config = createDefaultScanConfiguration({ enableAiInference: false });

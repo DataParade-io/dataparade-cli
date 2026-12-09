@@ -1,6 +1,6 @@
 {
   "name": "@dataparade/cli",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "dataPARADE CLI — scan codebases for privacy and security data flows",
   "publishConfig": {
     "access": "public",
@@ -75,7 +75,7 @@
     "globals": "^15.14.0",
     "jest": "^30.5.2",
     "ts-jest": "^29.4.15",
-    "typescript-eslint": "^8.20.0"
+    "typescript-eslint": "^8.73.0"
   },
   "files": [
     "dist",

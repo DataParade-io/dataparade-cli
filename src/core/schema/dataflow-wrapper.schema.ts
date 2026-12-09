@@ -36,6 +36,10 @@ export const dataflowMetadataSchema = z
     terraform: terraformMetadataSchema.optional(),
     /** Git repository context for evidence linking (GitHub/GitLab URLs) */
     gitContext: gitContextSchema.optional(),
+    /** Version of the dataparade CLI that ran the scan. */
+    cliVersion: z.string().min(1).optional(),
+    /** Version (commit) of the scanner vendored into that CLI. */
+    scannerVersion: z.string().min(1).optional(),
   })
   .passthrough();
 
