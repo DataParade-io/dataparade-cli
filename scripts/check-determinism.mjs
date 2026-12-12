@@ -52,7 +52,7 @@ function scan(fixture, label, folderName, env) {
   });
   const facts = JSON.parse(readFileSync(join(out, "facts.json"), "utf8"));
   const { scan: _scan, ...rest } = facts;
-  rest.components = rest.components.map((c) => (c.identity?.parts?.name === "<project>" ? { ...c, name: "<project name>" } : c));
+  rest.components = rest.components.map((c) => (c.identity?.parts?.name === "<project>" ? { ...c, name: "<project name>", ...(c.dfd3 ? { dfd3: { ...c.dfd3, label: "<project name>" } } : {}) } : c));
   const itemsDir = join(out, "data-items");
   const items = existsSync(itemsDir)
     ? Object.fromEntries(readdirSync(itemsDir).sort().map((f) => [f, readFileSync(join(itemsDir, f), "utf8")]))

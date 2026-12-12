@@ -1,6 +1,6 @@
 {
   "name": "@dataparade/cli",
-  "version": "0.1.7",
+  "version": "0.2.0",
   "description": "dataPARADE CLI — scan codebases for privacy and security data flows",
   "publishConfig": {
     "access": "public",
@@ -67,15 +67,15 @@
     "zod": "^4.3.5"
   },
   "devDependencies": {
-    "@dataparade/scanner": "github:DataParade-io/scanner#26ba1efc2756efa12c0f4b88762404575f014a84",
+    "@dataparade/scanner": "github:DataParade-io/scanner#4a8fe41f78ea00f5ab048467e288769555d9195d",
     "@eslint/js": "^9.18.0",
     "@types/jest": "^30.0.0",
     "@types/node": "^22.0.0",
     "eslint": "^9.18.0",
-    "globals": "^15.14.0",
+    "globals": "^17.13.0",
     "jest": "^30.5.2",
     "ts-jest": "^29.4.15",
-    "typescript-eslint": "^8.73.0"
+    "typescript-eslint": "^8.74.0"
   },
   "files": [
     "dist",

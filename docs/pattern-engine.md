@@ -47,7 +47,7 @@ The shared engine loads a unified config (via `loadUnifiedPatternConfig()`) that
 - Actors: `cli/patterns/actor.patterns.yaml`
 - Third-party services (import-based): `cli/patterns/third-party.patterns.yaml`
 - Third-party HTTP line patterns (TS/JS only, opt-in): `cli/patterns/third-party.patterns.yaml`
-- TypeScript/JavaScript routes/db/auth/env/config: `cli/patterns/typescript.patterns.yaml`
+- TypeScript/JavaScript routes/db/auth/env/config: the scanner rule packs (`patterns/routes.rules.yaml`, `db-clients.rules.yaml`, ...)
 - Python routes/db/auth/env/config/external APIs: `cli/patterns/python.patterns.yaml`
 - Go routes/serverless/db/auth/env/config/external APIs: `cli/patterns/go.patterns.yaml`
 - PHP routes/serverless/db/auth/env/config/external APIs: `cli/patterns/php.patterns.yaml`

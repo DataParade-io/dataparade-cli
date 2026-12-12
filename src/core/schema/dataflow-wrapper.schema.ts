@@ -27,6 +27,17 @@ const terraformMetadataSchema = z
   })
   .strict();
 
+/**
+ * One scanner rule, as `metadata.rules` lists it (DATAP-1006): `id` is `<pack>/<rule>`,
+ * `packVersion` reads `v1`.
+ */
+export const dataflowRuleSchema = z.object({
+  id: z.string().min(1),
+  reason: z.string(),
+  pack: z.string(),
+  packVersion: z.string(),
+});
+
 export const dataflowMetadataSchema = z
   .object({
     componentsCount: z.number().int().nonnegative().optional(),
@@ -40,6 +51,11 @@ export const dataflowMetadataSchema = z
     cliVersion: z.string().min(1).optional(),
     /** Version (commit) of the scanner vendored into that CLI. */
     scannerVersion: z.string().min(1).optional(),
+    /**
+     * The rules named in any `producedByRules` of `graph`, each once, sorted by id. Absent when
+     * no element names a rule and in scans from CLI 0.1.7 and earlier.
+     */
+    rules: z.array(dataflowRuleSchema).optional(),
   })
   .passthrough();
 

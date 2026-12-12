@@ -97,6 +97,11 @@ describe("runDiff (DATAP-852)", () => {
     ]);
     expect(JSON.parse(fs.readFileSync(result.files.changeSet, "utf8"))).toEqual(result.changeSet);
     expect(fs.readFileSync(result.files.summary, "utf8")).toContain("removed: 2 components");
+    expect(JSON.parse(fs.readFileSync(result.files.threatChanges, "utf8"))).toMatchObject({
+      kind: "dataparade_threat_changes",
+      counts: { added: 2, removed: 4, statusChanged: 0 },
+    });
+    expect(fs.readFileSync(result.files.summary, "utf8")).toContain("Threats: 2 added, 4 removed, 0 changed status");
     expect(JSON.parse(fs.readFileSync(result.files.renames, "utf8"))).toMatchObject({
       rootCommit: base,
       base,

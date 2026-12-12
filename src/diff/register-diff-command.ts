@@ -74,7 +74,7 @@ export function registerDiffCommand(
     )
     .option(
       '-o, --output <dir>',
-      'Folder for change-set.json, summary.txt and renames.json',
+      'Folder for change-set.json, threat-changes.json, summary.txt and renames.json',
       'dataparade-diff'
     )
     .option(
@@ -122,7 +122,7 @@ export function registerDiffCommand(
             `${result.baseSha.slice(0, 8)}..${result.headSha.slice(0, 8)}`
           );
           console.log(result.summary);
-          console.log(`\nWrote ${result.files.changeSet}`);
+          console.log(`\nWrote ${result.files.changeSet} and ${result.files.threatChanges}`);
           if (options.upload) {
             const uploaded = await uploadDiffScans({
               apiKey: apiKey!,

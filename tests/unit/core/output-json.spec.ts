@@ -158,3 +158,80 @@ describe("output/json - DP-P0-CLI-403", () => {
   });
 });
 
+
+describe("output/json - metadata.rules (DATAP-1006)", () => {
+  const scanResult = {
+    components: [],
+    dataFlows: [],
+    filesScanned: 0,
+    scanDurationMs: 0,
+  } as never;
+
+  const graphWith = (ruleIds: { node?: string[]; edge?: string[] }) =>
+    ({
+      nodes: [
+        {
+          id: "cmp_1",
+          type: "asset",
+          position: { x: 0, y: 0 },
+          data: {
+            label: "Pg",
+            privacy: {
+              dataActions: [
+                {
+                  action: "collect",
+                  source: "deterministic",
+                  confidence: 1,
+                  evidence: [],
+                  ...(ruleIds.node ? { producedByRules: ruleIds.node } : {}),
+                },
+              ],
+            },
+          },
+        },
+      ],
+      edges: [
+        {
+          id: "flow_1",
+          source: "cmp_1",
+          target: "cmp_1",
+          data: ruleIds.edge ? { producedByRules: ruleIds.edge } : {},
+        },
+      ],
+    }) as never;
+
+  it("lists each rule named by a data action or an edge once, sorted by id", () => {
+    const wrapper = buildDataflowWrapper(
+      scanResult,
+      graphWith({
+        node: ["data-action/collect-form-express"],
+        edge: ["flow-protocol/sql-engine", "data-action/collect-form-express"],
+      }),
+    );
+
+    expect(wrapper.metadata?.rules?.map((rule) => rule.id)).toEqual([
+      "data-action/collect-form-express",
+      "flow-protocol/sql-engine",
+    ]);
+    const rule = wrapper.metadata?.rules?.[0];
+    expect(rule?.reason).toEqual(expect.any(String));
+    expect(rule?.pack).toBe("data-action");
+    expect(rule?.packVersion).toMatch(/^v\d+$/);
+    expect(validateDataflowJson(wrapper).ok).toBe(true);
+  });
+
+  it("leaves out an id that is not a loaded rule, and omits rules when none resolves", () => {
+    const wrapper = buildDataflowWrapper(
+      scanResult,
+      graphWith({ node: ["no-such-pack/no-such-rule"] }),
+    );
+
+    expect(wrapper.metadata?.rules).toBeUndefined();
+  });
+
+  it("omits rules when no element names one", () => {
+    const wrapper = buildDataflowWrapper(scanResult, graphWith({}));
+
+    expect(wrapper.metadata).not.toHaveProperty("rules");
+  });
+});

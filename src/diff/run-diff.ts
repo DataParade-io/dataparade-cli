@@ -6,6 +6,8 @@ import path from "path";
 
 import { compareScans, summarizeChangeSet, type ChangeSet } from "@dataparade/kb-compare";
 
+import { buildThreatChangeReport, summarizeThreatChanges, type ThreatChangeReportResult } from "./compare-threat-models";
+
 /**
  * `dataparade diff <repo> <base> <head>` (DATAP-852): scans two Git revisions of one repository
  * and writes the change set between them. AI is off and nothing is uploaded.
@@ -17,6 +19,8 @@ import { compareScans, summarizeChangeSet, type ChangeSet } from "@dataparade/kb
  * - Reuses a cached scan only when it was made from the same commit and configuration by the same
  *   CLI, scanner and pattern catalog (DATAP-878); the cached scan's own stamps are checked too.
  * - Writes `change-set.json`, `summary.txt` and `renames.json` (rename map and root commit).
+ * - Writes `threat-changes.json` (DATAP-917): the STRIDE threats added, removed or with another rule
+ *   status, built from both revisions' facts. Its lines also end `summary.txt`.
  * - With `keepScans` (`--upload`, DATAP-886), keeps each revision's whole scan output in
  *   `base/` and `head/`, with the commit, root commit and a clean tree in its facts.json stamps:
  *   the scan ran on a `git archive` export, which has no .git to read them from.
@@ -73,12 +77,14 @@ export interface RunDiffOptions {
 
 export interface RunDiffResult {
   changeSet: ChangeSet;
+  threatChanges: ThreatChangeReportResult;
+  /** The Facts summary, then the threat changes. */
   summary: string;
   baseSha: string;
   headSha: string;
   rootCommit: string;
   renames: Rename[];
-  files: { changeSet: string; summary: string; renames: string };
+  files: { changeSet: string; summary: string; renames: string; threatChanges: string };
   /** The kept scan output folders, with `keepScans`. */
   scanDirs?: { base: string; head: string };
 }
@@ -231,16 +237,21 @@ export function runDiff(options: RunDiffOptions): RunDiffResult {
   // The rename map makes renamed and moved elements "renamed" instead of removed plus added (DATAP-866).
   const renames = renameMap(repo, baseSha, headSha);
   const changeSet = compareScans(baseFacts, headFacts, { configChanged, renames });
-  const summary = summarizeChangeSet(changeSet);
+  const threatChanges = buildThreatChangeReport(baseFacts, headFacts, changeSet);
+  const summary = `${summarizeChangeSet(changeSet)}\n${summarizeThreatChanges(threatChanges)}`;
 
   fs.mkdirSync(options.outputDir, { recursive: true });
   const files = {
     changeSet: path.join(options.outputDir, "change-set.json"),
     summary: path.join(options.outputDir, "summary.txt"),
     renames: path.join(options.outputDir, "renames.json"),
+    threatChanges: path.join(options.outputDir, "threat-changes.json"),
   };
   fs.writeFileSync(files.changeSet, `${JSON.stringify(changeSet, null, 2)}\n`);
   fs.writeFileSync(files.summary, `${summary}\n`);
+  const threatChangesFileContent =
+    threatChanges.outcome === "compared" ? threatChanges.report : { kind: "dataparade_threat_changes", version: 1, skipped: threatChanges.reason };
+  fs.writeFileSync(files.threatChanges, `${JSON.stringify(threatChangesFileContent, null, 2)}\n`);
   fs.writeFileSync(files.renames, `${JSON.stringify({ rootCommit: root, base: baseSha, head: headSha, renames }, null, 2)}\n`);
-  return { changeSet, summary, baseSha, headSha, rootCommit: root, renames, files, ...(scanDirs ? { scanDirs } : {}) };
+  return { changeSet, threatChanges, summary, baseSha, headSha, rootCommit: root, renames, files, ...(scanDirs ? { scanDirs } : {}) };
 }

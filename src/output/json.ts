@@ -1,6 +1,8 @@
 import fs from 'fs';
 import path from 'path';
 
+import { buildRuleCatalog, collectRuleIds } from '@dataparade/scanner';
+
 import type { DiagramGraphJsonSchema } from '../core/schema';
 import {
   type DataflowMetadataSchema,
@@ -91,6 +93,14 @@ export function buildDataflowWrapper(
 
   if (options.hierarchy) {
     (metadata as Record<string, unknown>).hierarchy = options.hierarchy;
+  }
+
+  // The rules that `producedByRules` names anywhere in the graph (data actions on nodes, edges),
+  // each once, so the diagram can say which rule gave a label (DATAP-1006). facts.json lists only
+  // the rules its own Facts name, and a data action is not a Fact there.
+  const { rules } = buildRuleCatalog(collectRuleIds(graph));
+  if (rules.length > 0) {
+    metadata.rules = rules;
   }
 
   return removeSourceCodeFromScanOutput({

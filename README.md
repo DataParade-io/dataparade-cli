@@ -152,6 +152,7 @@ npx @dataparade/cli threats                          # text, grouped by element,
 npx @dataparade/cli threats --status open,unknown    # only these statuses
 npx @dataparade/cli threats --category S,Tampering   # by category id or name
 npx @dataparade/cli threats --json                   # or --markdown
+npx @dataparade/cli export threats --out threats.csv  # one row per threat, CSV or JSON (by extension or --format)
 ```
 
 The path argument (default: the current folder) can be the output folder, a file in it, or a repository with a `.dataparade/` folder.

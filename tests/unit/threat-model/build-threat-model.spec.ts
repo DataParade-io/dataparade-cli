@@ -93,7 +93,7 @@ describe("buildThreatModel", () => {
     expect(categoriesOfElement(threatModel, "flow_mail")).toBe("TID");
     for (const flowThreat of threatModel.threats.filter((threat) => threat.elementId === "flow_mail")) {
       expect(flowThreat.ruleStatus).toBe("unknown");
-      expect(flowThreat.ruleId).toBe("stride/v3/data_flow");
+      expect(flowThreat.ruleId).toBe("stride/v5/data_flow");
       expect(flowThreat.evidence).toEqual([]);
       expect(flowThreat).not.toHaveProperty("statusRuleId");
     }
@@ -111,8 +111,8 @@ describe("buildThreatModel", () => {
       framework: "stride",
       category: "I",
       ruleStatus: "mitigated",
-      ruleId: "stride/v3/data_flow",
-      statusRuleId: "stride/v3/data_flow/I",
+      ruleId: "stride/v5/data_flow",
+      statusRuleId: "stride/v5/data_flow/I",
       evidence: [{ control: "tls", filePath: "src/api.ts", line: 2 }],
     });
     expect(findThreat(threatModel, "cmp_mail", "S")?.ruleStatus).toBe("mitigated");
@@ -196,7 +196,7 @@ describe("buildThreatModel", () => {
     const { frameworks } = buildThreatModel(factsWith([]));
 
     expect(frameworks).toHaveLength(1);
-    expect(frameworks[0]).toMatchObject({ id: "stride", rulesVersion: 3 });
+    expect(frameworks[0]).toMatchObject({ id: "stride", rulesVersion: 5 });
     expect(frameworks[0]!.categories).toHaveLength(6);
     expect(frameworks[0]!.categories).toContainEqual({ id: "I", name: "Information disclosure" });
   });

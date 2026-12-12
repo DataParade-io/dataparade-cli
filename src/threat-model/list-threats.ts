@@ -151,7 +151,7 @@ export function parseCategoryFilter(
   return [...new Set(requestedCategories.map((category) => categoryIdForRequestedCategory(category)!))];
 }
 
-function elementNamesFromFacts(facts: FactsFile | undefined): Map<string, string> {
+export function elementNamesFromFacts(facts: FactsFile | undefined): Map<string, string> {
   const elementNamesById = new Map<string, string>();
   if (!facts) return elementNamesById;
   for (const component of facts.components) elementNamesById.set(component.id, component.name);

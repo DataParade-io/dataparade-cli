@@ -1,8 +1,17 @@
 import path from "path";
 
-import type { DataParadeGraph, DataParadeLink } from "@dataparade/scanner";
+import {
+  dfd3BoundaryFacts,
+  dfd3ComponentFacts,
+  dfd3FlowFacts,
+  inferBoundaries,
+  boundaryCrossings,
+  type DataParadeGraph,
+  type DataParadeLink,
+} from "@dataparade/scanner";
 
 import type { OrchestratorScanResult } from "../core/pipeline/orchestrator-result";
+import { RuleCatalogBuilder } from "./rule-provenance";
 import { buildScanIdentities, dataItemIdentity, groupIdentity, numberGroupDuplicates } from "./identity";
 import { dataItemFilePath, dataItemSlugs } from "./slug";
 import {
@@ -83,6 +92,10 @@ function mostCommon(values: Array<string | undefined>): string | undefined {
   return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0];
 }
 
+function dfd3Of<T>(facts: T | undefined): { dfd3?: T } {
+  return facts === undefined ? {} : { dfd3: facts };
+}
+
 function byId<T extends { id: string }>(list: T[]): T[] {
   return list.sort((a, b) => a.id.localeCompare(b.id));
 }
@@ -137,6 +150,7 @@ export function buildFacts(input: BuildFactsInput): BuiltFacts {
   const locations = (list: Array<{ filePath: string; startLine: number; endLine: number }> | undefined): SourceLocation[] =>
     (list ?? []).map((l) => ({ filePath: scrub(l.filePath), startLine: l.startLine, endLine: l.endLine }));
 
+  const rules = new RuleCatalogBuilder(result.scanResult.rules);
   const identities = buildScanIdentities(result.scanResult.components, result.scanResult.dataFlows, scrub);
 
   const components: ComponentFact[] = result.scanResult.components.map((c) => ({
@@ -148,6 +162,8 @@ export function buildFacts(input: BuildFactsInput): BuiltFacts {
     confidence: c.confidence,
     sourceLocations: locations(c.sourceLocations),
     codeRefs: refsFor(scrub(c.id)),
+    ...rules.field(c.producedByRules),
+    ...dfd3Of(dfd3ComponentFacts(c)),
   }));
 
   const dataFlows: DataFlowFact[] = result.scanResult.dataFlows.map((f) => ({
@@ -162,9 +178,11 @@ export function buildFacts(input: BuildFactsInput): BuiltFacts {
     ...(f.protocol !== undefined ? { protocol: f.protocol } : {}),
     ...(f.transport !== undefined ? { transport: f.transport } : {}),
     ...(f.channel !== undefined ? { channel: f.channel } : {}),
+    dfd3: dfd3FlowFacts(f),
     confidence: f.confidence,
     sourceLocations: locations(f.sourceLocations ?? (f.sourceLocation ? [f.sourceLocation] : [])),
     codeRefs: refsFor(scrub(f.id)),
+    ...rules.field(f.producedByRules),
     ...(f.authentication
       ? {
           authentication: {
@@ -225,10 +243,16 @@ export function buildFacts(input: BuildFactsInput): BuiltFacts {
         ...(o.location ? { location: o.location } : {}),
         codeRefs: refsFor(id),
         ...(declared ? { declaredBy: declared } : {}),
+        ...rules.field(o.producedByRules),
       };
     });
     occurrenceFacts.sort((a, b) => a.filePath.localeCompare(b.filePath) || a.startLine - b.startLine || a.id.localeCompare(b.id));
 
+    const itemRules = rules.field([...(item.producedByRules ?? []), ...occurrences.flatMap((o) => o.producedByRules ?? [])]);
+    const fileRules = rules.catalogFor([
+      ...(itemRules.producedByRules ?? []),
+      ...occurrenceFacts.flatMap((o) => o.producedByRules ?? []),
+    ]);
     dataItems.push({
       id: itemId,
       identity: dataItemIdentity(name),
@@ -237,6 +261,7 @@ export function buildFacts(input: BuildFactsInput): BuiltFacts {
       occurrenceCount: occurrenceFacts.length,
       file,
       groups: byId(groups),
+      ...itemRules,
     });
     dataItemFiles.set(file, {
       schemaVersion: SCHEMA_VERSION,
@@ -246,8 +271,24 @@ export function buildFacts(input: BuildFactsInput): BuiltFacts {
       labels: [...item.labels],
       groups: byId(groups.map((g) => ({ ...g }))),
       occurrences: occurrenceFacts,
+      ...itemRules,
+      ...(fileRules.length > 0 ? { rules: fileRules } : {}),
     });
   }
+
+  // Boundaries (DATAP-913): inferred from the components, crossings calculated from the edges.
+  const boundaryGraph = inferBoundaries(result.scanResult.components);
+  const boundaries = boundaryGraph.boundaries.map((b) => ({ id: b.id, name: b.name, kind: b.kind, dfd3: dfd3BoundaryFacts(b) }));
+  const inside = boundaryGraph.inside.map((e) => ({
+    source: scrub(e.source),
+    target: e.target,
+    confidence: e.confidence,
+    evidence: e.evidence.map((x) => ({ kind: x.kind, ref: scrub(x.ref) })),
+  }));
+  const crossings = boundaryCrossings(
+    dataFlows.map((f) => ({ id: f.id, sourceComponentId: f.sourceComponentId, targetComponentId: f.targetComponentId })),
+    { inside },
+  );
 
   relations.sort(
     (a, b) => a.type.localeCompare(b.type) || a.source.localeCompare(b.source) || a.target.localeCompare(b.target),
@@ -268,6 +309,10 @@ export function buildFacts(input: BuildFactsInput): BuiltFacts {
       dataFlows: byId(dataFlows),
       dataItems: byId(dataItems),
       relations,
+      boundaries,
+      inside,
+      boundaryCrossings: crossings,
+      ...(rules.catalog().length > 0 ? { rules: rules.catalog() } : {}),
     },
     dataItemFiles,
   };

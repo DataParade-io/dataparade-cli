@@ -70,6 +70,34 @@ describe("buildFacts", () => {
     for (const file of dataItemFiles.values()) expect(() => dataItemFileSchema.parse(file)).not.toThrow();
   });
 
+  it("writes boundaries, one inside edge per component, and the flows that cross (DATAP-913)", () => {
+    const boundaries = new Map(facts.boundaries!.map((b) => [b.id, b]));
+    expect(facts.boundaries!.map((b) => b.kind).sort()).toEqual(["service", "system", "third_party"]);
+    for (const c of facts.components) expect(facts.inside!.filter((e) => e.source === c.id)).toHaveLength(1);
+    const mailEdge = facts.inside!.find((e) => e.source === "cmp_mail")!;
+    expect(boundaries.get(mailEdge.target)).toMatchObject({ kind: "third_party", name: "Sendgrid" });
+    expect(mailEdge.evidence.length).toBeGreaterThan(0);
+    expect(facts.boundaryCrossings).toHaveLength(1);
+    expect(facts.boundaryCrossings![0]).toMatchObject({ flowId: "flow_mail" });
+    expect(facts.boundaryCrossings![0]!.crossed).toContain(mailEdge.target);
+  });
+
+  it("gives every component, flow and boundary one DFD3 shape (DATAP-1001)", () => {
+    expect(facts.components.find((c) => c.id === "cmp_api")?.dfd3).toEqual({ kind: "process", label: "api" });
+    expect(facts.components.find((c) => c.id === "cmp_mail")?.dfd3).toEqual({ kind: "external_entity", label: "Sendgrid" });
+    expect(facts.dataFlows[0]!.dfd3).toMatchObject({ kind: "data_flow" });
+    for (const b of facts.boundaries!) expect(b.dfd3).toMatchObject({ kind: "boundary", label: b.name });
+    expect(facts.boundaries!.find((b) => b.kind === "third_party")!.dfd3!.box).toBe(false);
+    expect(facts.boundaries!.find((b) => b.kind === "system")!.dfd3!.box).toBe(true);
+  });
+
+  it("does not name a boundary after the project or scan folder (DATAP-846)", () => {
+    const other = buildFacts({ result: scanResult(), graph: graph(), ...meta, projectName: "another-folder-name" }).facts;
+    expect(other.boundaries).toEqual(facts.boundaries);
+    expect(other.inside).toEqual(facts.inside);
+    expect(facts.boundaries!.find((b) => b.kind === "system")!.name).toBe("System");
+  });
+
   it("writes components and flows with code refs, relative to the scan root", () => {
     expect(facts.scan).toEqual({ projectName: "shop", scannedAt: "2026-10-09T00:00:00.000Z", cliVersion: "0.0.27", scannerVersion: "abc" });
     const api = facts.components.find((c) => c.id === "cmp_api");
@@ -345,5 +373,70 @@ describe("writing and reading Facts", () => {
 
   it("reads an empty answers list when answers.json does not exist", () => {
     expect(readAnswers(layoutForDir(dir))).toEqual({ schemaVersion: 1, answers: [] });
+  });
+});
+
+describe("buildFacts rule provenance (DATAP-1009)", () => {
+  const RULES = {
+    "db-clients/python-psycopg2-creation": { id: "db-clients/python-psycopg2-creation", reason: "A connect() call from psycopg2 or psycopg opens a Postgres connection.", pack: "db-clients", packVersion: "v1" },
+    "pii-signals/first-name": { id: "pii-signals/first-name", reason: "A first, given or forename identifier names a person's first name.", pack: "pii-signals", packVersion: "v1" },
+    "interaction-channel/fastapi": { id: "interaction-channel/fastapi", reason: "unused", pack: "interaction-channel", packVersion: "v1" },
+  };
+
+  function withRules(): OrchestratorScanResult {
+    const result = scanResult() as any;
+    result.scanResult.components[0].producedByRules = ["db-clients/python-psycopg2-creation"];
+    result.scanResult.dataFlows[0].producedByRules = ["db-clients/python-psycopg2-creation", "not/a-loaded-rule"];
+    result.occurrences[0].producedByRules = ["pii-signals/first-name"];
+    result.dataItems[0].producedByRules = ["pii-signals/first-name", "db-clients/python-psycopg2-creation"];
+    // Listed by the scanner, but no Fact written here names it.
+    result.scanResult.rules = Object.values(RULES);
+    return result;
+  }
+
+  const { facts, dataItemFiles } = buildFacts({ result: withRules(), graph: graph(), ...meta });
+
+  it("copies producedByRules onto components, flows, data items and occurrences", () => {
+    expect(facts.components.find((c) => c.id === "cmp_api")?.producedByRules).toEqual(["db-clients/python-psycopg2-creation"]);
+    expect(facts.components.find((c) => c.id === "cmp_mail")).not.toHaveProperty("producedByRules");
+    expect(facts.dataItems.find((i) => i.name === "pd:EmailAddress")?.producedByRules).toEqual([
+      "db-clients/python-psycopg2-creation",
+      "pii-signals/first-name",
+    ]);
+    const file = dataItemFiles.get("data-items/pd-emailaddress.json")!;
+    expect(file.producedByRules).toEqual(["db-clients/python-psycopg2-creation", "pii-signals/first-name"]);
+    expect(file.occurrences.find((o) => o.id === "occurrence:pd:EmailAddress:src/api.ts:4")?.producedByRules).toEqual(["pii-signals/first-name"]);
+    expect(file.occurrences.find((o) => o.id === "occurrence:pd:EmailAddress:src/api.ts:3")).not.toHaveProperty("producedByRules");
+    expect(() => factsFileSchema.parse(facts)).not.toThrow();
+    for (const f of dataItemFiles.values()) expect(() => dataItemFileSchema.parse(f)).not.toThrow();
+  });
+
+  it("lists only the rules that written Facts name, once each, so every id resolves", () => {
+    expect(facts.rules?.map((r) => r.id)).toEqual(["db-clients/python-psycopg2-creation", "pii-signals/first-name"]);
+    expect(facts.rules?.[1]).toEqual(RULES["pii-signals/first-name"]);
+    const listed = new Set(facts.rules?.map((r) => r.id));
+    const named = [
+      ...facts.components.flatMap((c) => c.producedByRules ?? []),
+      ...facts.dataFlows.flatMap((f) => f.producedByRules ?? []),
+      ...facts.dataItems.flatMap((i) => i.producedByRules ?? []),
+    ];
+    expect(named.length).toBeGreaterThan(0);
+    for (const id of named) expect(listed.has(id)).toBe(true);
+  });
+
+  it("leaves out a rule id that resolves to no rule", () => {
+    expect(facts.dataFlows[0]!.producedByRules).toEqual(["db-clients/python-psycopg2-creation"]);
+  });
+
+  it("gives each data item file the rules of its own Facts", () => {
+    const email = dataItemFiles.get("data-items/pd-emailaddress.json")!;
+    expect(email.rules?.map((r) => r.id)).toEqual(["db-clients/python-psycopg2-creation", "pii-signals/first-name"]);
+    expect(dataItemFiles.get("data-items/credit-card.json")).not.toHaveProperty("rules");
+  });
+
+  it("writes no rules or producedByRules when the scanner named none", () => {
+    const plain = buildFacts({ result: scanResult(), graph: graph(), ...meta });
+    expect(plain.facts).not.toHaveProperty("rules");
+    expect(JSON.stringify([plain.facts, [...plain.dataItemFiles.values()]])).not.toContain("producedByRules");
   });
 });

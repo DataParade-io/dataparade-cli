@@ -132,6 +132,48 @@ describe("W3C PROV provenance document", () => {
     ]);
   });
 
+  it("names each rule as a prov:Plan and links the Facts' associations to their plans with prov:hadPlan (DATAP-1009)", () => {
+    const { facts, files } = sampleFactsWithStampsAndInfrastructure();
+    facts.rules = [
+      { id: "db-clients/python-psycopg2-creation", reason: "Opens a Postgres connection.", pack: "db-clients", packVersion: "v1" },
+      { id: "pii-signals/first-name", reason: "Names a first name.", pack: "pii-signals", packVersion: "v1" },
+      { id: "unused/rule", reason: "No Fact names it.", pack: "unused", packVersion: "v1" },
+    ];
+    facts.components[0]!.producedByRules = ["db-clients/python-psycopg2-creation"];
+    facts.dataFlows[0]!.producedByRules = ["db-clients/python-psycopg2-creation"];
+    facts.dataItems[0]!.producedByRules = ["db-clients/python-psycopg2-creation", "pii-signals/first-name"];
+    const document = buildW3cProvDocument({ facts, dataItemFiles: files, answers: [] });
+
+    const rule = nodeById(document, "dp:rule/db-clients/python-psycopg2-creation");
+    expect(typesOf(rule)).toEqual(["prov:Entity", "prov:Plan", "dp:Rule"]);
+    expect(rule).toMatchObject({ "dp:reason": "Opens a Postgres connection.", "dp:pack": "db-clients", "dp:pack_version": "v1" });
+    const ruleIds = document["@graph"].filter((node) => typesOf(node).includes("dp:Rule")).map((node) => node["@id"]);
+    expect(ruleIds).toEqual(["dp:rule/db-clients/python-psycopg2-creation", "dp:rule/pii-signals/first-name"]);
+
+    const api = nodeById(document, factIri("cmp_api"));
+    expect(referencedIds(api["dp:produced_by_rules"])).toEqual(["dp:rule/db-clients/python-psycopg2-creation"]);
+    expect(document["@graph"].some((node) => "dp:generation_association" in node)).toBe(false);
+    expect(nodeById(document, factIri("flow_mail"))["dp:produced_by_rules"]).toEqual(api["dp:produced_by_rules"]);
+
+    const item = nodeById(document, factIri("data_item:pd:EmailAddress"));
+    expect(referencedIds(item["dp:produced_by_rules"])).toEqual(["dp:rule/db-clients/python-psycopg2-creation", "dp:rule/pii-signals/first-name"]);
+    expect(nodeById(document, factIri("cmp_mail"))).not.toHaveProperty("dp:produced_by_rules");
+
+    // Each distinct rule set is one association of the scan run, with the rules as prov:hadPlan.
+    const associationNodes = document["@graph"].filter((node) => node["@type"] === "prov:Association");
+    expect(associationNodes.map((node) => referencedIds(node["prov:hadPlan"]))).toEqual(
+      expect.arrayContaining([["dp:rule/db-clients/python-psycopg2-creation"], ["dp:rule/db-clients/python-psycopg2-creation", "dp:rule/pii-signals/first-name"]]),
+    );
+    expect(associationNodes).toHaveLength(2);
+
+    // The scan run keeps the pattern catalog plan and adds the associations.
+    const scanRun = nodeById(document, scanRunIri(facts));
+    const associations = scanRun["prov:qualifiedAssociation"] as Array<Record<string, unknown>>;
+    expect(associations[0]!["prov:hadPlan"]).toEqual({ "@id": "dp:scanner/pattern-catalog/e719c413f7c8a6d8" });
+    expect(associations.slice(1).map((a) => a["@id"])).toEqual(associationNodes.map((node) => node["@id"]));
+    expect(nodeById(document, "dp:scanner/pattern-catalog/e719c413f7c8a6d8")["dp:catalog_hash"]).toBe(scanStamps.catalogHash);
+  });
+
   it("links the W3C DPV categories the scanner wrote with dpv:hasData", () => {
     const { facts, files } = sampleFactsWithStampsAndInfrastructure();
     const document = buildW3cProvDocument({ facts, dataItemFiles: files, answers: [] });

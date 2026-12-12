@@ -8,6 +8,12 @@
  * activity, attributed to the person who gave them, and each one revises the earlier answer for
  * the same Fact and property.
  *
+ * Scanner rules (DATAP-1009) are prov:Plan entities (`dp:Rule`, from `facts.json`'s `rules`). Each
+ * distinct set of rules that produced a Fact gets one prov:Association of the scan run, with the
+ * CLI as agent and the rules as `prov:hadPlan`; the Fact links to the rules with `dp:produced_by_rules`,
+ * the ontology's shortcut for that hadPlan. Only terms of the ontology and PROV-O are written.
+ * The pattern catalog stays the plan of the whole run.
+ *
  * Data categories stay the W3C DPV concepts the scanner already writes (DATAP-961), linked with
  * dpv:hasData, so the provenance graph and the category vocabulary share IRIs.
  *
@@ -23,7 +29,7 @@ import {
   DATA_CATEGORY_NAMESPACES,
   isWellFormedDataCategoryConceptValue,
 } from "../kb/data-category-catalog.generated";
-import type { Answer, DataItemFile, FactsFile, SourceLocation } from "../facts/schema";
+import type { Answer, DataItemFile, FactsFile, RuleRef, SourceLocation } from "../facts/schema";
 
 export const W3C_PROV_NAMESPACE = "http://www.w3.org/ns/prov#";
 export const DATAPARADE_ONTOLOGY_NAMESPACE = "https://w3id.org/dataparade/ontology/";
@@ -129,6 +135,74 @@ function dataCategoryReferences(values: readonly string[] | undefined): JsonLdRe
   return uniqueWellFormedValues.map(referenceTo);
 }
 
+export function ruleIri(ruleId: string): string {
+  return `dp:rule/${encodeIriSegment(ruleId)}`;
+}
+
+/** The rule ids a Fact names, as a sorted, deduplicated list. */
+function producedByRules(fact: { producedByRules?: string[] }): string[] {
+  return [...new Set(fact.producedByRules ?? [])].sort();
+}
+
+/**
+ * Collects the rule Plans and the associations that name them while the Fact nodes are built.
+ * One association serves every Fact with the same set of rules.
+ */
+class RuleProvenanceRegistry {
+  private readonly rulesById = new Map<string, RuleRef>();
+  private readonly associations = new Map<string, JsonLdNode>();
+
+  constructor(
+    rules: readonly RuleRef[],
+    private readonly runIri: string,
+    private readonly cliAgentIri: string,
+  ) {
+    for (const rule of rules) this.rulesById.set(rule.id, rule);
+  }
+
+  /** Properties to add to a Fact node that rules produced; empty when none did. */
+  propertiesFor(fact: { producedByRules?: string[] }): Record<string, unknown> {
+    const ids = producedByRules(fact);
+    if (ids.length === 0) return {};
+    const associationIri = `${this.runIri}/association/${shortSha256(ids.join("\u0000"))}`;
+    if (!this.associations.has(associationIri)) {
+      this.associations.set(associationIri, {
+        "@id": associationIri,
+        "@type": "prov:Association",
+        "prov:agent": referenceTo(this.cliAgentIri),
+        "prov:hadPlan": ids.map((id) => referenceTo(ruleIri(id))),
+      });
+    }
+    return {
+      "dp:produced_by_rules": ids.map((id) => referenceTo(ruleIri(id))),
+    };
+  }
+
+  /** Association nodes, sorted by id. The scan run lists them as its qualified associations. */
+  associationNodes(): JsonLdNode[] {
+    return [...this.associations.values()].sort((left, right) => left["@id"].localeCompare(right["@id"]));
+  }
+
+  /** One prov:Plan per rule that a Fact names or that the catalog lists, sorted by id. */
+  ruleNodes(): JsonLdNode[] {
+    const named = new Set<string>();
+    for (const association of this.associations.values()) {
+      for (const plan of association["prov:hadPlan"] as JsonLdReference[]) named.add(plan["@id"]);
+    }
+    return [...this.rulesById.values()]
+      .filter((rule) => named.has(ruleIri(rule.id)))
+      .sort((left, right) => left.id.localeCompare(right.id))
+      .map((rule) => ({
+        "@id": ruleIri(rule.id),
+        "@type": ["prov:Entity", "prov:Plan", "dp:Rule"],
+        "rdfs:label": rule.id,
+        "dp:reason": rule.reason,
+        "dp:pack": rule.pack,
+        "dp:pack_version": rule.packVersion,
+      }));
+  }
+}
+
 function withOptionalProperties(node: JsonLdNode, optionalProperties: Record<string, unknown>): JsonLdNode {
   for (const [property, value] of Object.entries(optionalProperties)) {
     if (value === undefined || value === null) continue;
@@ -169,15 +243,32 @@ class SourceRegionRegistry {
   }
 }
 
-function buildScanActivityNodes(facts: FactsFile, runIri: string, revisionIri: string): JsonLdNode[] {
+function cliAgentIriOf(facts: FactsFile): string {
+  return `dp:agent/software/dataparade-cli/${encodeIriSegment(facts.scan.cliVersion)}`;
+}
+
+function buildScanActivityNodes(
+  facts: FactsFile,
+  runIri: string,
+  revisionIri: string,
+  ruleProvenance: RuleProvenanceRegistry,
+): JsonLdNode[] {
   const stamps = facts.scan.stamps;
-  const cliAgentIri = `dp:agent/software/dataparade-cli/${encodeIriSegment(facts.scan.cliVersion)}`;
+  const cliAgentIri = cliAgentIriOf(facts);
   const configurationIri = stamps ? `dp:scan/config/${withoutHashAlgorithmPrefix(stamps.configHash)}` : undefined;
   const patternCatalogIri = stamps ? `dp:scanner/pattern-catalog/${withoutHashAlgorithmPrefix(stamps.catalogHash)}` : undefined;
   const aiInferenceAgentIri = stamps?.aiInference ? "dp:agent/software/dataparade-ai-inference" : undefined;
 
   const usedEntityReferences = [referenceTo(revisionIri), ...(configurationIri ? [referenceTo(configurationIri)] : [])];
   const associatedAgentReferences = [referenceTo(cliAgentIri), ...(aiInferenceAgentIri ? [referenceTo(aiInferenceAgentIri)] : [])];
+
+  const catalogAssociation = patternCatalogIri
+    ? { "@type": "prov:Association", "prov:agent": referenceTo(cliAgentIri), "prov:hadPlan": referenceTo(patternCatalogIri) }
+    : undefined;
+  const ruleAssociations = ruleProvenance.associationNodes().map((node) => referenceTo(node["@id"]));
+  // One association when only the catalog is named (the shape before DATAP-1009); a list otherwise.
+  const qualifiedAssociations =
+    ruleAssociations.length === 0 ? catalogAssociation : [...(catalogAssociation ? [catalogAssociation] : []), ...ruleAssociations];
 
   const scanRunNode = withOptionalProperties(
     {
@@ -191,13 +282,7 @@ function buildScanActivityNodes(facts: FactsFile, runIri: string, revisionIri: s
       "prov:wasAssociatedWith": associatedAgentReferences,
     },
     {
-      "prov:qualifiedAssociation": patternCatalogIri
-        ? {
-            "@type": "prov:Association",
-            "prov:agent": referenceTo(cliAgentIri),
-            "prov:hadPlan": referenceTo(patternCatalogIri),
-          }
-        : undefined,
+      "prov:qualifiedAssociation": qualifiedAssociations,
       "dp:ai_inference": stamps?.aiInference,
       "dp:structure_graph": stamps?.structureGraph,
     },
@@ -261,6 +346,7 @@ function buildFactNodes(
   input: BuildW3cProvDocumentInput,
   runIri: string,
   sourceRegions: SourceRegionRegistry,
+  ruleProvenance: RuleProvenanceRegistry,
 ): JsonLdNode[] {
   const generatedByScan = referenceTo(runIri);
   const nodes: JsonLdNode[] = [];
@@ -282,6 +368,7 @@ function buildFactNodes(
         {
           "dp:sub_type": component.subType || undefined,
           "dp:identity_key": component.identity?.key,
+          ...ruleProvenance.propertiesFor(component),
         },
       ),
     );
@@ -314,6 +401,7 @@ function buildFactNodes(
           "dp:protocol": flow.protocol,
           "dp:transport": flow.transport,
           "dp:channel": flow.channel,
+          ...ruleProvenance.propertiesFor(flow),
           "dpv:hasData": dataCategoryReferences(flow.dataCategories),
         },
       ),
@@ -336,6 +424,7 @@ function buildFactNodes(
         },
         {
           "dp:identity_key": dataItem.identity?.key,
+          ...ruleProvenance.propertiesFor(dataItem),
           "dpv:hasData": dataCategoryReferences(dataItem.labels),
         },
       ),
@@ -449,8 +538,9 @@ export function buildW3cProvDocument(input: BuildW3cProvDocumentInput): W3cProvJ
   const revisionIri = sourceRevisionIri(input.facts, runIri);
   const sourceRegions = new SourceRegionRegistry(revisionIri);
 
-  const scanActivityNodes = buildScanActivityNodes(input.facts, runIri, revisionIri);
-  const factNodes = buildFactNodes(input, runIri, sourceRegions);
+  const ruleProvenance = new RuleProvenanceRegistry(input.facts.rules ?? [], runIri, cliAgentIriOf(input.facts));
+  const factNodes = buildFactNodes(input, runIri, sourceRegions, ruleProvenance);
+  const scanActivityNodes = buildScanActivityNodes(input.facts, runIri, revisionIri, ruleProvenance);
   const answerNodes = buildAnswerNodes(input.answers);
 
   return {
@@ -460,6 +550,13 @@ export function buildW3cProvDocument(input: BuildW3cProvDocumentInput): W3cProvJ
     "dp:provenance_format_version": PROVENANCE_DOCUMENT_FORMAT_VERSION,
     "dp:ontology_version": PINNED_ONTOLOGY_VERSION,
     "dp:dpv_version": DATA_CATEGORY_DPV_VERSION,
-    "@graph": [...scanActivityNodes, ...sourceRegions.sortedRegionNodes(), ...factNodes, ...answerNodes],
+    "@graph": [
+      ...scanActivityNodes,
+      ...ruleProvenance.ruleNodes(),
+      ...ruleProvenance.associationNodes(),
+      ...sourceRegions.sortedRegionNodes(),
+      ...factNodes,
+      ...answerNodes,
+    ],
   };
 }
