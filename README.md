@@ -65,6 +65,39 @@ By default, the CLI writes `./dataflow.json` in the current working directory.
 
 ---
 
+## Knowledge base: `kb` commands and the `kb` tool
+
+The `kb` commands run the interview loop on a scanned knowledge base. They read open questions
+with `brief`, save confirmed answers with `land`, and draw the diagram with `project`. Each
+command prints one JSON object. One registry defines every command. The CLI dispatches from
+it, and so does `callKbTool`, the entry point for the hosted MCP server's single `kb` tool.
+Both take the same command and flags, and return the same JSON.
+
+CLI:
+
+```bash
+npx @dataparade/cli kb brief --kb my-kb
+npx @dataparade/cli kb land --kb my-kb --source review --target cmp_user --property actor_kind --value customer --reviewer dev@example.com
+npx @dataparade/cli kb project --kb my-kb --project-name "Acme Shop"
+npx @dataparade/cli kb commands        # every command and its flags, as JSON Schema
+```
+
+The same calls as `kb` tool input:
+
+```json
+{"command": "brief", "args": {"kb": "my-kb"}}
+{"command": "land", "args": {"kb": "my-kb", "source": "review", "target": "cmp_user", "property": "actor_kind", "value": "customer", "reviewer": "dev@example.com"}}
+{"command": "project", "args": {"kb": "my-kb", "project-name": "Acme Shop"}}
+{"command": "commands"}
+```
+
+From Node, `import { callKbTool, kbCommandManifest } from "@dataparade/cli/kb"`. The manifest
+also ships as `@dataparade/cli/kb-commands.manifest.json`. See
+[docs/kb-commands.md](docs/kb-commands.md) for the manifest format, more examples and how to add
+a command.
+
+---
+
 ## Documentation
 
 | Topic | Link |
