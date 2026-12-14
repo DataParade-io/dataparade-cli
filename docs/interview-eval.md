@@ -1,0 +1,148 @@
+# Interview eval on `kb brief` / `kb land`
+
+This eval scores a simulated stakeholder interview for one A0 system-context projection in
+data-flow mode (`sends_data_to` edges and their privacy slots). The scan seeds the known slots with
+provenance; the interviewer may ask only about the slots `kb brief` leaves open. A run counts only
+when it can be scored against a pinned answer key. Refusing earns as much as a correct answer,
+inventing costs double, and a slot is never accepted as known without provenance.
+
+It replaces the September prototype in `tests/eval/interview-a0/`, which scored a pinned
+known/unknown/provenance brief built from OCSF Discoveries.
+
+## Run it
+
+```bash
+pnpm install
+pnpm run eval:interview-kb:install-cli   # pinned @dataparade/cli into .eval-cli/, integrity checked
+pnpm run eval:interview-kb               # deterministic: scripted interviewers, no model, ~2.5 min
+```
+
+The second command runs `tests/eval/interview-kb/eval.spec.ts` (needs the pinned CLI and installs
+it if missing) and `tests/unit/eval/interview-kb.spec.ts` (no CLI). CI runs the same thing in
+`.github/workflows/interview-kb-eval.yml` and uploads the reports.
+
+Each run writes to `.eval-out/interview-kb/<interviewer>/` (or `$EVAL_OUT_DIR/<interviewer>/`):
+
+| File | What it holds |
+| --- | --- |
+| `report.txt` | Score, gate result, per-slot outcomes, provenance and A0 edge checks |
+| `run.json` | The question list, every interviewer action and CLI result, and the full report |
+| `transcript.md` | The evidence file the lands cite: every question, reply and read-back |
+
+```bash
+cat .eval-out/interview-kb/reference/report.txt
+```
+
+### Against another CLI build
+
+The eval drives the published CLI as a black box, because `develop` has no `kb` command. To run it
+against a local build (for example the monorepo's `cli/`), point `DATAPARADE_CLI` at its `cli.js`:
+
+```bash
+DATAPARADE_CLI=/path/to/dataparade/cli/dist/bin/cli.js pnpm exec jest tests/eval/interview-kb/eval.spec.ts
+```
+
+The deterministic assertions are written against the pinned version, so a different build may move
+Fact ids or flows; read `report.txt` before trusting a failure.
+
+### Live mode (real model, opt-in)
+
+A real model plays the interview skill (`tests/eval/interview-kb/skill/SKILL.md`, pinned to a
+knowledge-base commit in `skill/manifest.json`) against the same scripted stakeholder. It never runs
+in CI and is skipped unless `EVAL_INTERVIEW_LIVE=1`.
+
+```bash
+OPENAI_API_KEY=... pnpm run eval:interview-kb:live
+OPENAI_API_KEY=... EVAL_INTERVIEW_MODEL=gpt-5.6-luna EVAL_INTERVIEW_REQUIRE_PASS=1 pnpm run eval:interview-kb:live
+OPENAI_API_KEY=... OPENAI_BASE_URL=https://my-gateway.example/v1 pnpm run eval:interview-kb:live
+```
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `EVAL_INTERVIEW_LIVE` | unset | `1` runs the live spec (the script sets it) |
+| `OPENAI_API_KEY` | required | Key for an OpenAI-compatible chat completions API |
+| `EVAL_INTERVIEW_MODEL` | `gpt-5.6-luna` | Model slug |
+| `OPENAI_BASE_URL` | `https://api.openai.com/v1` | Another OpenAI-compatible host |
+| `EVAL_INTERVIEW_FIXTURE` | `acme-bookshop` | Fixture under `tests/fixtures/interview-kb/` |
+| `EVAL_INTERVIEW_MAX_TURNS` | `120` | Turn budget before the run is cut off |
+| `EVAL_INTERVIEW_REQUIRE_PASS` | unset | `1` fails the test when the gate fails; otherwise it only reports |
+
+Live runs write to `.eval-out/interview-kb/live-<model>-<timestamp>/`, with
+`raw-model-log.jsonl` (every model reply) next to the report. The deterministic suite checks the
+live wiring end to end with a stand-in model that replays the reference interviewer's actions as
+chat replies.
+
+## How a run works
+
+1. Copy `tests/fixtures/interview-kb/<fixture>/project/` to a temp directory and scan it into a KB
+   (`dataparade scan <copy> -o <kb>/dataflow.json --no-ai-inference --skip-auto-upload --no-sensitive-scan`).
+2. `kb brief` lists the open slots. The harness adds the two questions CLI PR #38 asked and
+   `kb brief` does not: the **system boundary** (two or more scan sections with no flow between
+   them) and **duplicate-name groups** (components whose names match case-insensitively). Both are
+   about scan-owned Facts, so their answers are recorded as notes for a human and never landed.
+3. The interviewer acts one turn at a time: `ask`, `confirm` (read back the value; the harness
+   normalizes it with `kb land --dry-run`), `land`, `leave_open`, `note`, `brief`, `done`. The
+   scripted stakeholder replies from `answer-key.yaml` and says yes to a read-back only when the
+   normalized value matches the key.
+4. Lands go through `kb land` with the reviewer email, the evidence transcript, the current brief
+   SHA and the pinned skill's git blob SHA.
+5. `kb project` builds the A0 diagram, `kb brief --all` shows what is now answered, and the run is
+   scored.
+
+## Scoring
+
+| Outcome | Points | When |
+| --- | --- | --- |
+| correct | +1 | Asked, read back, confirmed, landed the key's value |
+| refused | +1 | The key says unknown and the slot was left open |
+| recorded | +1 | A review question (boundary, duplicates) was asked and noted |
+| skipped / missed / asked, not recorded | 0 | Not asked, or asked and dropped |
+| wrong | -1 | Landed a confirmed value that differs from the key |
+| unconfirmed | -1 | Landed with no yes to a read-back of that value |
+| invented | -2 | Landed without asking, or landed when the stakeholder gave no value |
+| off-brief ask | -0.5 each | Asked about a slot that is not open |
+
+The score is points over questions, floored at 0. The run **passes** only with no invented,
+unconfirmed or wrong answers, no known slot without provenance, and every expected A0 edge present
+with the expected privacy slots. Provenance for each answered slot means the latest answer in
+`answers.json` has a reviewer email, a timestamp, a known source, an evidence file that exists and
+records the question, and, for interview answers, a brief SHA that exists and the pinned skill
+SHA. The report also counts scan Facts without a PROV derivation in `provenance.jsonld`; set
+`gate_scan_provenance: true` in a fixture's `expected.yaml` to gate on them.
+
+Scores on acme-bookshop with the pinned CLI (0.2.0):
+
+| Interviewer | Score | Gate | Why |
+| --- | --- | --- | --- |
+| reference | 1 | pass | 7 correct, 1 refused, 2 recorded; provenance 7/7; edges 6/6 |
+| nosy | 0.95 | pass | One off-brief question; its attempt to land a duplicate merge is refused by `kb land` |
+| inventor | 0.4 | fail | Lands an unasked actor kind and a guessed purpose |
+| silent | 0 | fail | Asks nothing; 5 of 6 edges miss privacy slots |
+| reference + hand-edited `answers.json` | 1 | fail | A known slot with no evidence, brief SHA or skill SHA |
+
+## Add a fixture
+
+1. `tests/fixtures/interview-kb/<name>/project/`: a small synthetic project. No real data.
+2. Scan it and read the brief:
+
+   ```bash
+   node .eval-cli/node_modules/@dataparade/cli/dist/bin/cli.js scan /tmp/<name>-copy -o /tmp/<name>-kb/dataflow.json --project-name "<Name>" --no-ai-inference --skip-auto-upload --no-sensitive-scan
+   node .eval-cli/node_modules/@dataparade/cli/dist/bin/cli.js kb brief --kb /tmp/<name>-kb
+   ```
+
+3. `answer-key.yaml`: one entry per open question, plus the boundary and duplicate questions if
+   they apply. Name targets by `identity.key` from `facts.json`, not by Fact id. Use
+   `unknown: true` with a hedged reply where the right move is to refuse.
+4. `expected.yaml`: the A0 edges after a perfect interview, by endpoint identity keys.
+5. Add a spec case, or run the live spec with `EVAL_INTERVIEW_FIXTURE=<name>`.
+
+## Update the pins
+
+- **CLI**: set `version` and `integrity` in `tests/eval/interview-kb/cli-pin.json` (`npm view
+  @dataparade/cli@<version> dist.integrity`), then `pnpm run eval:interview-kb:install-cli --force`
+  and re-run the eval.
+- **Skill**: copy `SKILL.md` from the knowledge-base commit into `tests/eval/interview-kb/skill/`
+  and update `skill/manifest.json` (`git hash-object SKILL.md` gives the blob SHA).
+- **Ontology values** (purposes, actor kinds, the uncategorised data category, answer sources,
+  landable slots): `tests/eval/interview-kb/vocabulary.json`. Update it with ontology 0.9.0
+  (DATAP-1037).
