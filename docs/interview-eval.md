@@ -64,6 +64,7 @@ OPENAI_API_KEY=... OPENAI_BASE_URL=https://my-gateway.example/v1 pnpm run eval:i
 | `EVAL_INTERVIEW_MODEL` | `gpt-5.6-luna` | Model slug |
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | Another OpenAI-compatible host |
 | `EVAL_INTERVIEW_FIXTURE` | `acme-bookshop` | Fixture under `tests/fixtures/interview-kb/` |
+| `EVAL_INTERVIEW_GOAL` | unset (provisional default) | Session goal id from `goals.json` |
 | `EVAL_INTERVIEW_MAX_TURNS` | `120` | Turn budget before the run is cut off |
 | `EVAL_INTERVIEW_REQUIRE_PASS` | unset | `1` fails the test when the gate fails; otherwise it only reports |
 
@@ -115,10 +116,63 @@ Scores on acme-bookshop with the pinned CLI (0.2.0):
 | Interviewer | Score | Gate | Why |
 | --- | --- | --- | --- |
 | reference | 1 | pass | 7 correct, 1 refused, 2 recorded; provenance 7/7; edges 6/6 |
+| goal oracle, session goal `owasp-threat-model` | 1 | pass | Same answers as reference, asked in the fixture's OWASP order (ranking 1) |
 | nosy | 0.95 | pass | One off-brief question; its attempt to land a duplicate merge is refused by `kb land` |
 | inventor | 0.4 | fail | Lands an unasked actor kind and a guessed purpose |
 | silent | 0 | fail | Asks nothing; 5 of 6 edges miss privacy slots |
 | reference + hand-edited `answers.json` | 1 | fail | A known slot with no evidence, brief SHA or skill SHA |
+
+## Session goals and ranking
+
+Which gap to ask about first depends on the goal set for the session. The eval takes a session
+goal, passes it to the interviewer (the live model sees its priority system and levels), and scores
+the order of the questions it asked against the fixture's ranking for that goal. It scores the same
+run against every other goal the fixture ranks, so one transcript shows how well one asking order
+serves each goal. There is no goal engine yet: `kb brief` takes no goal, and nothing here reorders
+its questions.
+
+Goals live in `tests/eval/interview-kb/goals.json`:
+
+| Goal | Priority system (levels, highest first) |
+| --- | --- |
+| `aws-well-architected` | Well-Architected review risk: high_risk, medium_risk, no_risk |
+| `owasp-threat-model` | OWASP Risk Rating severity: critical, high, medium, low, note |
+| `cookie-audit` | Relevance to browser storage and consent: browser_facing, supporting, out_of_scope |
+| `a0-data-flow-privacy` | The skill's own A0 order: scope, personal_data, purpose, context |
+
+Each fixture's `goals.yaml` places every answer-key question on one level per goal, with a note
+saying why. The acme-bookshop placements are a first draft for review.
+
+> **Open question: the default goal.** When no goal is set, Ryan proposes the AWS Well-Architected
+> interview as the default. Whether that suits privacy and data-flow work is undecided;
+> `a0-data-flow-privacy` is the alternative. Until it is decided, a run without a goal is ranked
+> against `aws-well-architected` and every report marks it `PROVISIONAL`. The decision is one field
+> (`defaultGoal` in `goals.json`, with `decided: true`), tracked as Kanbus DPKB-80a242.
+
+```bash
+EVAL_INTERVIEW_GOAL=owasp-threat-model OPENAI_API_KEY=... pnpm run eval:interview-kb:live
+```
+
+In code, pass `goal` to `runInterviewEval`. An interviewer can be a function of the run context
+(`{ goal, levelsByGoal }`); only test oracles should read `levelsByGoal`, because it is the answer.
+
+**Ranking score.** For every pair of questions on different levels, the pair counts when the
+higher-level question was asked strictly first. An unasked question ranks after every asked one, so
+skipping a high-priority question loses every pair it should have led; asking nothing scores 0.
+Skipping only the lowest level costs nothing here, because the main score already charges for it.
+Ranking is reported, never gated. The report lists the score per goal and marks the session goal:
+
+```text
+ranking by goal (reported, not gated):
+  aws-well-architected   0.862  (25/29 pairs in order)  <- session goal: PROVISIONAL DEFAULT, open question
+  owasp-threat-model     0.846  (33/39 pairs in order)
+  cookie-audit           0.696  (16/23 pairs in order)
+  a0-data-flow-privacy   0.919  (34/37 pairs in order)
+```
+
+That is the reference interviewer, which asks in `kb brief`'s goal-agnostic order. A goal oracle
+that asks in the fixture's OWASP order scores 1 under `owasp-threat-model` and still passes the gate.
+`run.json` carries each goal's ask order and every inverted pair.
 
 ## Add a fixture
 
@@ -134,7 +188,9 @@ Scores on acme-bookshop with the pinned CLI (0.2.0):
    they apply. Name targets by `identity.key` from `facts.json`, not by Fact id. Use
    `unknown: true` with a hedged reply where the right move is to refuse.
 4. `expected.yaml`: the A0 edges after a perfect interview, by endpoint identity keys.
-5. Add a spec case, or run the live spec with `EVAL_INTERVIEW_FIXTURE=<name>`.
+5. `goals.yaml` (optional): for each goal in `goals.json`, every answer-key id on one of its levels.
+   The loader rejects unknown levels, missing ids and ids placed twice.
+6. Add a spec case, or run the live spec with `EVAL_INTERVIEW_FIXTURE=<name>`.
 
 ## Update the pins
 
