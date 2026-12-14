@@ -1,0 +1,1 @@
+{ "name": "@acme/worker", "version": "0.0.1", "dependencies": { "analytics-node": "^6.2.0", "stripe": "^14.0.0" } }

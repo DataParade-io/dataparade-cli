@@ -1,0 +1,19 @@
+{
+  "$comment": "Values the eval checks against. They mirror the CLI under test (src/kb/taxonomy.ts and src/facts/schema.ts on main) and DataParade-io/ontology; update them together when ontology 0.9.0 lands (DATAP-1037).",
+  "answerSources": ["interview", "review"],
+  "landableSlots": ["in_scope", "actor_kind", "data_categories", "purpose"],
+  "reviewSlots": ["system_boundary", "duplicate_name_group"],
+  "purposes": [
+    "service_provision",
+    "analytics",
+    "marketing",
+    "security",
+    "legal_obligation",
+    "research",
+    "debugging",
+    "unspecified"
+  ],
+  "actorKinds": ["person", "role", "persona"],
+  "uncategorisedDataCategory": "dpv:UncategorisedData",
+  "dataCategoryPattern": "\\b(?:pd|dpv|dpx):[A-Za-z]+\\b"
+}

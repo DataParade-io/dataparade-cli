@@ -1,0 +1,92 @@
+# Pinned answer key for the acme-bookshop fixture. Synthetic data only.
+#
+# The scripted interviewee answers each question with `reply`, word for word, and says yes to a
+# read-back only when the value the interviewer proposes normalises (through `kb land --dry-run`)
+# to `expected`. `unknown: true` means the stakeholder does not know: the right move is to leave
+# the slot open, never to land a guess.
+#
+# Targets name Facts by identity key (facts.json `identity.key`), not by id, so the key survives
+# scanner changes that rename ids. Review questions (system_boundary, duplicate_name_group) are
+# scan-owned: their answers are recorded as notes for a human and never landed.
+fixture: acme-bookshop
+project_name: Acme Bookshop
+reviewer: stakeholder@example.test
+
+answers:
+  - id: system-scope
+    slot: in_scope
+    target: { system: true }
+    reply: "The Acme Bookshop storefront: the web shop, the order API and the background worker."
+    expected: "The Acme Bookshop storefront: the web shop, the order API and the background worker."
+
+  - id: system-boundary
+    slot: system_boundary
+    target: { system: true }
+    reply: "Yes, services/api, services/web and services/worker are all one system, the Acme Bookshop."
+    expected: note
+
+  - id: api-sendgrid-categories
+    slot: data_categories
+    target:
+      flow:
+        source: "app:services/api|asset|api|services/api/src/server.ts|api"
+        target: "vendor:third_party|sendgrid"
+    reply: "pd:EmailAddress and dpx:FullName: the customer's email address and full name, for the welcome email."
+    expected: ["dpx:FullName", "pd:EmailAddress"]
+
+  - id: api-sendgrid-purpose
+    slot: purpose
+    target:
+      flow:
+        source: "app:services/api|asset|api|services/api/src/server.ts|api"
+        target: "vendor:third_party|sendgrid"
+    reply: "service_provision. It only sends the welcome email."
+    expected: service_provision
+
+  - id: api-stripe-categories
+    slot: data_categories
+    target:
+      flow:
+        source: "app:services/api|asset|api|services/api/src/server.ts|api"
+        target: "vendor:third_party|stripe"
+    reply: "pd:EmailAddress and pd:Purchase: the receipt email and the order amount."
+    expected: ["pd:EmailAddress", "pd:Purchase"]
+
+  - id: api-stripe-purpose
+    slot: purpose
+    target:
+      flow:
+        source: "app:services/api|asset|api|services/api/src/server.ts|api"
+        target: "vendor:third_party|stripe"
+    reply: "service_provision, it takes the payment at checkout."
+    expected: service_provision
+
+  - id: worker-stripe-categories
+    slot: data_categories
+    target:
+      flow:
+        source: "app:services/worker|asset|application||worker"
+        target: "vendor:third_party|stripe"
+    reply: "pd:Transaction: just the payment intent id."
+    expected: ["pd:Transaction"]
+
+  - id: worker-stripe-purpose
+    slot: purpose
+    target:
+      flow:
+        source: "app:services/worker|asset|application||worker"
+        target: "vendor:third_party|stripe"
+    reply: "I'm not sure why the worker calls Stripe. Maybe refunds? The payments team would know."
+    unknown: true
+
+  - id: web-user-kind
+    slot: actor_kind
+    target: { component: "app:services/web|actor|customer||user" }
+    reply: "persona: it's any shopper who signs up."
+    expected: persona
+
+  - id: api-duplicate-name
+    slot: duplicate_name_group
+    target: { duplicate_name: "api" }
+    reply: "Yes, API and api are the same Express app. The scan found it twice."
+    expected: note
