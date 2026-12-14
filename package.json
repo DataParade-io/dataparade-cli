@@ -38,7 +38,12 @@
     "./ai-providers": {
       "types": "./dist/src/ai-enrichment/providers/index.d.ts",
       "default": "./dist/src/ai-enrichment/providers/index.js"
-    }
+    },
+    "./kb": {
+      "types": "./dist/src/kb/index.d.ts",
+      "default": "./dist/src/kb/index.js"
+    },
+    "./kb-commands.manifest.json": "./kb-commands.manifest.json"
   },
   "bin": {
     "@dataparade/cli": "dist/bin/cli.js"
@@ -50,6 +55,7 @@
     "lint": "eslint \"src/**/*.ts\" \"tests/**/*.ts\"",
     "pretest": "pnpm run ensure-scanner && pnpm run build",
     "test": "jest",
+    "kb:manifest": "pnpm run build && node scripts/write-kb-manifest.mjs",
     "eval:interview-a0": "jest tests/eval/interview-a0/eval.spec.ts",
     "eval:interview-kb:install-cli": "node scripts/install-eval-cli.mjs",
     "eval:interview-kb": "jest tests/eval/interview-kb/eval.spec.ts tests/unit/eval/interview-kb.spec.ts",
@@ -93,6 +99,7 @@
   },
   "files": [
     "dist",
+    "kb-commands.manifest.json",
     "LICENSE",
     "README.md",
     "package.json"

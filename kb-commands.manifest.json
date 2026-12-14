@@ -1,0 +1,376 @@
+{
+  "manifest_version": 1,
+  "tool": {
+    "name": "kb",
+    "description": "Run a dataPARADE knowledge-base command, exactly as `dataparade kb <command> --flag value` would. `command` is the words after `kb`; `args` maps flag names without `--` to values (strings; true for switches). Every command returns the JSON object the CLI prints, with `ok: false` and a `code` on failure. Call {\"command\": \"commands\"} to list the commands and their arguments.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string",
+          "enum": [
+            "brief",
+            "land",
+            "migrate",
+            "project",
+            "commands"
+          ],
+          "description": "The kb command, e.g. `brief`"
+        },
+        "args": {
+          "type": "object",
+          "description": "Flag names without `--` mapped to values; see each command's args_schema"
+        }
+      },
+      "required": [
+        "command"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "commands": [
+    {
+      "name": "brief",
+      "argv": [
+        "kb",
+        "brief"
+      ],
+      "description": "Snapshot the KB as a brief: what is known, and the open interview questions in asking order",
+      "read_only": false,
+      "args_schema": {
+        "type": "object",
+        "properties": {
+          "kb": {
+            "type": "string",
+            "description": "Knowledge base directory (where scan wrote dataflow.json)",
+            "default": ".dataparade"
+          },
+          "all": {
+            "type": "boolean",
+            "description": "Include already-answered questions in the printed list"
+          }
+        },
+        "additionalProperties": false
+      },
+      "flags": [
+        {
+          "name": "kb",
+          "flag": "--kb <dir>",
+          "type": "string",
+          "required": false,
+          "default": ".dataparade",
+          "description": "Knowledge base directory (where scan wrote dataflow.json)"
+        },
+        {
+          "name": "all",
+          "flag": "--all",
+          "type": "boolean",
+          "required": false,
+          "description": "Include already-answered questions in the printed list"
+        }
+      ]
+    },
+    {
+      "name": "land",
+      "argv": [
+        "kb",
+        "land"
+      ],
+      "description": "Land one confirmed answer in answers.json: an interview answer, or a reviewer's set/remove of a Fact",
+      "read_only": false,
+      "args_schema": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "description": "interview (default) or review",
+            "default": "interview"
+          },
+          "brief": {
+            "type": "string",
+            "description": "interview: brief_sha the question was asked from (from 'kb brief')"
+          },
+          "target": {
+            "type": "string",
+            "description": "The Fact asked about: its id from the brief or facts.json, or dp:a0/system"
+          },
+          "slot": {
+            "type": "string",
+            "description": "interview: in_scope | actor_kind | data_categories | purpose"
+          },
+          "action": {
+            "type": "string",
+            "description": "review: set (default) or remove",
+            "default": "set"
+          },
+          "property": {
+            "type": "string",
+            "description": "review set: the property to override"
+          },
+          "value": {
+            "type": "string",
+            "description": "The value (interview data_categories: comma list or JSON array)"
+          },
+          "reviewer": {
+            "type": "string",
+            "description": "The developer who confirmed this answer"
+          },
+          "evidence": {
+            "type": "string",
+            "description": "interview: unedited transcript (relative to the KB dir, or absolute); review: a note or path"
+          },
+          "skill-sha": {
+            "type": "string",
+            "description": "interview: full SHA of the interview skill (e.g. git hash-object SKILL.md)"
+          },
+          "kb": {
+            "type": "string",
+            "description": "Knowledge base directory",
+            "default": ".dataparade"
+          },
+          "dry-run": {
+            "type": "boolean",
+            "description": "Validate without writing"
+          }
+        },
+        "required": [
+          "target",
+          "reviewer"
+        ],
+        "additionalProperties": false
+      },
+      "flags": [
+        {
+          "name": "source",
+          "flag": "--source <source>",
+          "type": "string",
+          "required": false,
+          "default": "interview",
+          "description": "interview (default) or review"
+        },
+        {
+          "name": "brief",
+          "flag": "--brief <sha>",
+          "type": "string",
+          "required": false,
+          "description": "interview: brief_sha the question was asked from (from 'kb brief')"
+        },
+        {
+          "name": "target",
+          "flag": "--target <id>",
+          "type": "string",
+          "required": true,
+          "description": "The Fact asked about: its id from the brief or facts.json, or dp:a0/system"
+        },
+        {
+          "name": "slot",
+          "flag": "--slot <slot>",
+          "type": "string",
+          "required": false,
+          "description": "interview: in_scope | actor_kind | data_categories | purpose"
+        },
+        {
+          "name": "action",
+          "flag": "--action <action>",
+          "type": "string",
+          "required": false,
+          "default": "set",
+          "description": "review: set (default) or remove"
+        },
+        {
+          "name": "property",
+          "flag": "--property <name>",
+          "type": "string",
+          "required": false,
+          "description": "review set: the property to override"
+        },
+        {
+          "name": "value",
+          "flag": "--value <value>",
+          "type": "string",
+          "required": false,
+          "description": "The value (interview data_categories: comma list or JSON array)"
+        },
+        {
+          "name": "reviewer",
+          "flag": "--reviewer <email>",
+          "type": "string",
+          "required": true,
+          "description": "The developer who confirmed this answer"
+        },
+        {
+          "name": "evidence",
+          "flag": "--evidence <path>",
+          "type": "string",
+          "required": false,
+          "description": "interview: unedited transcript (relative to the KB dir, or absolute); review: a note or path"
+        },
+        {
+          "name": "skill-sha",
+          "flag": "--skill-sha <sha>",
+          "type": "string",
+          "required": false,
+          "description": "interview: full SHA of the interview skill (e.g. git hash-object SKILL.md)"
+        },
+        {
+          "name": "kb",
+          "flag": "--kb <dir>",
+          "type": "string",
+          "required": false,
+          "default": ".dataparade",
+          "description": "Knowledge base directory"
+        },
+        {
+          "name": "dry-run",
+          "flag": "--dry-run",
+          "type": "boolean",
+          "required": false,
+          "description": "Validate without writing"
+        }
+      ]
+    },
+    {
+      "name": "migrate",
+      "argv": [
+        "kb",
+        "migrate"
+      ],
+      "description": "Convert interview records from an old ocsf-discoveries/ folder (CLI 0.0.26 and earlier) into answers.json, or with --fingerprints give old answers an identity key and fingerprint",
+      "read_only": false,
+      "args_schema": {
+        "type": "object",
+        "properties": {
+          "kb": {
+            "type": "string",
+            "description": "Knowledge base directory",
+            "default": ".dataparade"
+          },
+          "from": {
+            "type": "string",
+            "description": "Old OCSF folder (default: <kb>/ocsf-discoveries)"
+          },
+          "fingerprints": {
+            "type": "boolean",
+            "description": "Add identity keys and fingerprints to answers that have none (from the cited brief and the current scan)"
+          },
+          "dry-run": {
+            "type": "boolean",
+            "description": "Count what would be migrated without writing"
+          }
+        },
+        "additionalProperties": false
+      },
+      "flags": [
+        {
+          "name": "kb",
+          "flag": "--kb <dir>",
+          "type": "string",
+          "required": false,
+          "default": ".dataparade",
+          "description": "Knowledge base directory"
+        },
+        {
+          "name": "from",
+          "flag": "--from <dir>",
+          "type": "string",
+          "required": false,
+          "description": "Old OCSF folder (default: <kb>/ocsf-discoveries)"
+        },
+        {
+          "name": "fingerprints",
+          "flag": "--fingerprints",
+          "type": "boolean",
+          "required": false,
+          "description": "Add identity keys and fingerprints to answers that have none (from the cited brief and the current scan)"
+        },
+        {
+          "name": "dry-run",
+          "flag": "--dry-run",
+          "type": "boolean",
+          "required": false,
+          "description": "Count what would be migrated without writing"
+        }
+      ]
+    },
+    {
+      "name": "project",
+      "argv": [
+        "kb",
+        "project"
+      ],
+      "description": "Project the KB into diagram.json for the viewer, optionally pushing it to open tabs",
+      "read_only": false,
+      "args_schema": {
+        "type": "object",
+        "properties": {
+          "kb": {
+            "type": "string",
+            "description": "Knowledge base directory",
+            "default": ".dataparade"
+          },
+          "project-name": {
+            "type": "string",
+            "description": "System label (default: projectName from the scan)"
+          },
+          "push": {
+            "type": "boolean",
+            "description": "Send the diagram to the running viewer (diagram bridge)"
+          },
+          "host": {
+            "type": "string",
+            "description": "Viewer origin for --push",
+            "default": "http://localhost:3001"
+          }
+        },
+        "additionalProperties": false
+      },
+      "flags": [
+        {
+          "name": "kb",
+          "flag": "--kb <dir>",
+          "type": "string",
+          "required": false,
+          "default": ".dataparade",
+          "description": "Knowledge base directory"
+        },
+        {
+          "name": "project-name",
+          "flag": "--project-name <name>",
+          "type": "string",
+          "required": false,
+          "description": "System label (default: projectName from the scan)"
+        },
+        {
+          "name": "push",
+          "flag": "--push",
+          "type": "boolean",
+          "required": false,
+          "description": "Send the diagram to the running viewer (diagram bridge)"
+        },
+        {
+          "name": "host",
+          "flag": "--host <url>",
+          "type": "string",
+          "required": false,
+          "default": "http://localhost:3001",
+          "description": "Viewer origin for --push"
+        }
+      ]
+    },
+    {
+      "name": "commands",
+      "argv": [
+        "kb",
+        "commands"
+      ],
+      "description": "List every kb command with its arguments as JSON Schema (the command manifest), for agents and MCP hosts",
+      "read_only": true,
+      "args_schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "flags": []
+    }
+  ]
+}

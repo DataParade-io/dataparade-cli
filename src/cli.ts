@@ -110,7 +110,7 @@ function formatUsd(value: number | undefined): string {
   return `$${value.toFixed(6)}`;
 }
 
-function createProgram(): Command {
+export function createProgram(): Command {
   const program = new Command();
 
   program
