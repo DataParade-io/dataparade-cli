@@ -141,7 +141,10 @@ Goals live in `tests/eval/interview-kb/goals.json`:
 | `a0-data-flow-privacy` | The skill's own A0 order: scope, personal_data, purpose, context |
 
 Each fixture's `goals.yaml` places every answer-key question on one level per goal, with a note
-saying why. The acme-bookshop placements are a first draft for review.
+saying why, and records who placed it: `placed_by: agent` or `placed_by: person`. Every acme-bookshop
+placement is `placed_by: agent`, a draft. **Until a person has placed at least one fixture, ranking
+scores are not evidence about any goal**; reports say `UNCALIBRATED` and set `calibrated: false`.
+To replace a draft, rewrite that goal's levels and set `placed_by: person`.
 
 > **Open question: the default goal.** When no goal is set, Ryan proposes the AWS Well-Architected
 > interview as the default. Whether that suits privacy and data-flow work is undecided;
@@ -160,19 +163,45 @@ In code, pass `goal` to `runInterviewEval`. An interviewer can be a function of 
 higher-level question was asked strictly first. An unasked question ranks after every asked one, so
 skipping a high-priority question loses every pair it should have led; asking nothing scores 0.
 Skipping only the lowest level costs nothing here, because the main score already charges for it.
-Ranking is reported, never gated. The report lists the score per goal and marks the session goal:
+Ranking is reported, never gated, and never changes the refuse-vs-invent score.
+
+**Baselines.** Every ranking score comes with two baselines, scored the same way:
+
+- **kb brief order**: every question asked in the goal-blind order `kb brief` returns them, with the
+  boundary and duplicate-name questions last.
+- **random**: every question asked in a shuffled order, the mean (and range) over N seeds. The seeds
+  are recorded: `seed` to `seed + n - 1` (mulberry32). Defaults are 200 seeds from 20261214;
+  override with `EVAL_RANKING_SEED` and `EVAL_RANKING_SEEDS`.
+
+**Goal separation.** The same brief ranked under each pair of goals: Kendall tau-b between the two
+goals' levels (1 same order, 0 unrelated, -1 reversed) and how many questions change position when
+each goal's order breaks ties by the brief's order. Each goal is also compared with `kb brief`'s
+order; a tau near 1 there means the placement copies the brief. If two goals have a tau near 1, the
+eval cannot tell them apart on that fixture.
+
+The reference interviewer on acme-bookshop (actual run, uncalibrated):
 
 ```text
 ranking by goal (reported, not gated):
-  aws-well-architected   0.862  (25/29 pairs in order)  <- session goal: PROVISIONAL DEFAULT, open question
-  owasp-threat-model     0.846  (33/39 pairs in order)
-  cookie-audit           0.696  (16/23 pairs in order)
-  a0-data-flow-privacy   0.919  (34/37 pairs in order)
+  UNCALIBRATED: every placement in this fixture is placed_by: agent. These numbers are not evidence about any goal until a person has placed at least one fixture.
+  goal                   asked  brief  random (mean of 200, seeds 20261214..20261413)
+  aws-well-architected   0.862  0.724  0.513 [0.138..0.862]  placed_by agent  <- session goal: PROVISIONAL DEFAULT, open question
+  owasp-threat-model     0.846  0.667  0.509 [0.205..0.872]  placed_by agent
+  cookie-audit           0.696  0.478  0.495 [0..0.957]  placed_by agent
+  a0-data-flow-privacy   0.919  0.73   0.506 [0.108..0.811]  placed_by agent
+goal separation (Kendall tau-b; 1 same order, 0 unrelated, -1 reversed):
+  vs kb brief order: aws-well-architected 0.36, owasp-threat-model 0.31, cookie-audit -0.031, a0-data-flow-privacy 0.417
+  aws-well-architected x owasp-threat-model: tau 0.595, 9 questions move
+  aws-well-architected x cookie-audit: tau 0, 8 questions move
+  aws-well-architected x a0-data-flow-privacy: tau 0.855, 6 questions move
+  owasp-threat-model x cookie-audit: tau 0.501, 7 questions move
+  owasp-threat-model x a0-data-flow-privacy: tau 0.79, 4 questions move
+  cookie-audit x a0-data-flow-privacy: tau 0.24, 7 questions move
 ```
 
-That is the reference interviewer, which asks in `kb brief`'s goal-agnostic order. A goal oracle
-that asks in the fixture's OWASP order scores 1 under `owasp-threat-model` and still passes the gate.
-`run.json` carries each goal's ask order and every inverted pair.
+A goal oracle that asks in the fixture's OWASP order scores 1 under `owasp-threat-model` and still
+passes the gate; that only shows the metric can reach 1. `run.json` carries each goal's ask order,
+every inverted pair, both baselines and the separation table.
 
 ## Add a fixture
 
