@@ -123,12 +123,33 @@ describe("interview eval on kb brief / kb land (acme-bookshop)", () => {
   it("session goal: with none set, ranking is scored against the proposed default, marked provisional", () => {
     expect(reference.goal).toMatchObject({ id: "aws-well-architected", provisional: true });
     expect(reference.text).toMatch(/goal: aws-well-architected \(PROVISIONAL/);
-    // The reference asks in kb brief's goal-agnostic order; these show how far that order is from each goal's.
-    expect(reference.ranking.map((r) => [r.goal, r.score, r.session, r.provisional])).toEqual([
-      ["aws-well-architected", 0.862, true, true],
-      ["owasp-threat-model", 0.846, false, false],
-      ["cookie-audit", 0.696, false, false],
-      ["a0-data-flow-privacy", 0.919, false, false],
+    // Uncalibrated: every placement is an agent draft. [goal, asked, kb brief order, random mean over 200 seeds from 20261214]
+    expect(reference.ranking.every((r) => !r.calibrated && r.placedBy === "agent")).toBe(true);
+    expect(reference.text).toMatch(/UNCALIBRATED/);
+    expect(reference.ranking.map((r) => [r.goal, r.score, r.baselines.briefOrder, r.baselines.random.mean])).toEqual([
+      ["aws-well-architected", 0.862, 0.724, 0.513],
+      ["owasp-threat-model", 0.846, 0.667, 0.509],
+      ["cookie-audit", 0.696, 0.478, 0.495],
+      ["a0-data-flow-privacy", 0.919, 0.73, 0.506],
+    ]);
+    expect(reference.ranking[0].baselines.random).toMatchObject({ seed: 20261214, n: 200 });
+  });
+
+  it("goal separation: the same brief ranked under each pair of goals", () => {
+    const { versusBriefOrder, pairs } = reference.separation;
+    expect(versusBriefOrder.map((v) => [v.goal, v.tau])).toEqual([
+      ["aws-well-architected", 0.36],
+      ["owasp-threat-model", 0.31],
+      ["cookie-audit", -0.031],
+      ["a0-data-flow-privacy", 0.417],
+    ]);
+    expect(pairs.map((p) => [p.a, p.b, p.tau, p.questionsMoved])).toEqual([
+      ["aws-well-architected", "owasp-threat-model", 0.595, 9],
+      ["aws-well-architected", "cookie-audit", 0, 8],
+      ["aws-well-architected", "a0-data-flow-privacy", 0.855, 6],
+      ["owasp-threat-model", "cookie-audit", 0.501, 7],
+      ["owasp-threat-model", "a0-data-flow-privacy", 0.79, 4],
+      ["cookie-audit", "a0-data-flow-privacy", 0.24, 7],
     ]);
   });
 

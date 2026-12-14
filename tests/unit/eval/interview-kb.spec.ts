@@ -4,7 +4,19 @@ import { ModelInterviewer, parseAction, type ChatMessage } from "../../eval/inte
 import { extractValue, isHedged, plannedQuestions } from "../../eval/interview-kb/interviewers/scripted";
 import type { ComponentFact, FactsFile } from "../../eval/interview-kb/kb-files";
 import type { BriefView } from "../../eval/interview-kb/protocol";
-import { DEFAULT_GOAL, GOALS, getGoal, resolveSessionGoal, scoreRanking, validateRankings } from "../../eval/interview-kb/ranking";
+import {
+  DEFAULT_GOAL,
+  GOALS,
+  getGoal,
+  goalSeparation,
+  isCalibrated,
+  kendallTauB,
+  randomBaseline,
+  resolveSessionGoal,
+  scoreOrder,
+  scoreRanking,
+  validateRankings,
+} from "../../eval/interview-kb/ranking";
 import type { TranscriptEvent } from "../../eval/interview-kb/protocol";
 import { OUTCOME_POINTS, scoreRun, type ScoreInput } from "../../eval/interview-kb/score";
 import { buildSupplement } from "../../eval/interview-kb/supplement";
@@ -206,7 +218,6 @@ describe("session goals and ranking", () => {
     ["b@t", 1],
     ["c@t", 2],
   ]);
-  const opts = { session: true, provisional: false };
 
   it("leaves the default goal undecided: no goal means the proposed default, marked provisional", () => {
     expect(DEFAULT_GOAL).toMatchObject({ proposed: "aws-well-architected", decided: false });
@@ -218,24 +229,78 @@ describe("session goals and ranking", () => {
   });
 
   it("scores the share of cross-level pairs asked higher level first", () => {
-    expect(scoreRanking(goal, levels, [ask("a"), ask("b"), ask("c")], opts).score).toBe(1);
-    expect(scoreRanking(goal, levels, [ask("c"), ask("b"), ask("a")], opts).score).toBe(0);
-    const partial = scoreRanking(goal, levels, [ask("b"), ask("a"), ask("c")], opts);
+    expect(scoreOrder(goal, levels, ["a@t", "b@t", "c@t"]).score).toBe(1);
+    expect(scoreOrder(goal, levels, ["c@t", "b@t", "a@t"]).score).toBe(0);
+    const partial = scoreOrder(goal, levels, ["b@t", "a@t", "c@t"]);
     expect(partial).toMatchObject({ pairs: 3, concordant: 2, score: 0.667 });
     expect(partial.inversions).toEqual([{ higher: { slotKey: "a@t", level: "critical", position: 1 }, lower: { slotKey: "b@t", level: "high", position: 0 } }]);
   });
 
   it("ranks unasked questions last, so skipping costs and asking nothing scores 0", () => {
-    expect(scoreRanking(goal, levels, [ask("a")], opts)).toMatchObject({ concordant: 2, pairs: 3 });
-    expect(scoreRanking(goal, levels, [ask("c")], opts)).toMatchObject({ concordant: 0, pairs: 3 });
-    expect(scoreRanking(goal, levels, [], opts).score).toBe(0);
+    expect(scoreOrder(goal, levels, ["a@t"])).toMatchObject({ concordant: 2, pairs: 3 });
+    expect(scoreOrder(goal, levels, ["c@t"])).toMatchObject({ concordant: 0, pairs: 3 });
+    expect(scoreOrder(goal, levels, []).score).toBe(0);
   });
 
   it("checks a fixture's rankings use the goal's levels and place every question once", () => {
     const fixture = loadFixture("acme-bookshop");
     expect(Object.keys(fixture.rankings!.rankings).sort()).toEqual(GOALS.map((g) => g.id).sort());
     const ids = fixture.answerKey.answers.map((a) => a.id);
-    expect(() => validateRankings({ fixture: "x", rankings: { "cookie-audit": { levels: { browser_facing: ids.slice(1) } } } }, ids)).toThrow(/missing system-scope/);
-    expect(() => validateRankings({ fixture: "x", rankings: { "cookie-audit": { levels: { urgent: ids } } } }, ids)).toThrow(/levels urgent are not in/);
+    expect(() => validateRankings({ fixture: "x", rankings: { "cookie-audit": { placed_by: "agent", levels: { browser_facing: ids.slice(1) } } } }, ids)).toThrow(/missing system-scope/);
+    expect(() => validateRankings({ fixture: "x", rankings: { "cookie-audit": { placed_by: "agent", levels: { urgent: ids } } } }, ids)).toThrow(/levels urgent are not in/);
+  });
+
+  it("reports both baselines with every ranking score: kb brief's order and a seeded random order", () => {
+    const report = scoreRanking({
+      goal,
+      levels,
+      events: [ask("a"), ask("c"), ask("b")],
+      briefOrder: ["c@t", "b@t", "a@t"],
+      session: true,
+      provisional: false,
+      calibrated: false,
+      placedBy: "agent",
+      random: { seed: 7, n: 500 },
+    });
+    expect(report).toMatchObject({ score: 0.667, calibrated: false, placedBy: "agent", baselines: { briefOrder: 0, random: { seed: 7, n: 500 } } });
+    // Three items on three levels: a uniformly random order puts half the pairs in order.
+    expect(report.baselines.random.mean).toBeGreaterThan(0.45);
+    expect(report.baselines.random.mean).toBeLessThan(0.55);
+    expect(randomBaseline(goal, levels, ["c@t", "b@t", "a@t"], { seed: 7, n: 500 })).toEqual(report.baselines.random);
+    expect(randomBaseline(goal, levels, ["a@t", "b@t", "c@t"], { seed: 8, n: 5 })).not.toEqual(randomBaseline(goal, levels, ["a@t", "b@t", "c@t"], { seed: 9, n: 5 }));
+  });
+
+  it("Kendall tau-b: 1 for the same order, -1 reversed, ties handled, null when one side is all ties", () => {
+    expect(kendallTauB([0, 1, 2, 3], [0, 1, 2, 3])).toBe(1);
+    expect(kendallTauB([0, 1, 2, 3], [3, 2, 1, 0])).toBe(-1);
+    expect(kendallTauB([0, 0, 1, 1], [0, 1, 2, 3])).toBe(0.816);
+    expect(kendallTauB([0, 0, 0], [0, 1, 2])).toBeNull();
+  });
+
+  it("goal separation: flags a goal that copies the brief order and goals that order the brief alike", () => {
+    const brief = ["a@t", "b@t", "c@t", "d@t"];
+    const levelsByGoal = new Map([
+      ["copy", new Map(brief.map((k, i) => [k, i]))],
+      ["same-as-copy", new Map(brief.map((k, i) => [k, i]))],
+      ["reverse", new Map(brief.map((k, i) => [k, 3 - i]))],
+    ]);
+    const separation = goalSeparation(levelsByGoal, brief, false);
+    expect(separation.versusBriefOrder).toEqual([
+      { goal: "copy", tau: 1 },
+      { goal: "same-as-copy", tau: 1 },
+      { goal: "reverse", tau: -1 },
+    ]);
+    expect(separation.pairs).toEqual([
+      { a: "copy", b: "same-as-copy", tau: 1, questionsMoved: 0 },
+      { a: "copy", b: "reverse", tau: -1, questionsMoved: 4 },
+      { a: "same-as-copy", b: "reverse", tau: -1, questionsMoved: 4 },
+    ]);
+  });
+
+  it("every acme-bookshop placement is an agent draft, so its scores are uncalibrated", () => {
+    const fixture = loadFixture("acme-bookshop");
+    expect(Object.values(fixture.rankings!.rankings).map((r) => r.placed_by)).toEqual(["agent", "agent", "agent", "agent"]);
+    expect(isCalibrated(fixture.rankings)).toBe(false);
+    expect(isCalibrated({ fixture: "x", rankings: { "cookie-audit": { placed_by: "person", levels: {} } } })).toBe(true);
   });
 });
