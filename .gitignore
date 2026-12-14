@@ -15,6 +15,10 @@ graphify-out/
 # dependencies
 node_modules/
 
+# Interview eval: pinned CLI install and run reports (scripts/install-eval-cli.mjs)
+.eval-cli/
+.eval-out/
+
 # Local secrets (use .env.example as template)
 .env
 .env.example
