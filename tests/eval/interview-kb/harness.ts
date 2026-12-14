@@ -8,7 +8,19 @@ import type { BriefOutput, KbCli } from "./cli";
 import { ScriptedInterviewee } from "./interviewee";
 import { kbFiles } from "./kb-files";
 import type { BriefView, InterviewAction, Interviewer, Observation, TranscriptEvent } from "./protocol";
-import { DEFAULT_GOAL, formatRanking, getGoal, levelBySlotKey, resolveSessionGoal, scoreRanking, type RankingReport, type ResolvedSessionGoal } from "./ranking";
+import {
+  DEFAULT_GOAL,
+  formatRanking,
+  getGoal,
+  goalSeparation,
+  isCalibrated,
+  levelBySlotKey,
+  resolveSessionGoal,
+  scoreRanking,
+  type GoalSeparation,
+  type RankingReport,
+  type ResolvedSessionGoal,
+} from "./ranking";
 import { formatReport, scoreRun, type EvalQuestion, type ScoreReport } from "./score";
 import { buildSupplement } from "./supplement";
 import vocabulary from "./vocabulary.json";
@@ -55,6 +67,8 @@ export interface RunResult {
   goal: ResolvedSessionGoal;
   /** Ranking score for every goal the fixture ranks, the session goal first. */
   ranking: RankingReport[];
+  /** How differently the fixture's goals order the same brief. */
+  separation: GoalSeparation;
   text: string;
 }
 
@@ -213,24 +227,36 @@ export async function runInterviewEval(options: RunOptions): Promise<RunResult> 
     evidenceRecordsQuestion: (ref, slot, target) => fs.readFileSync(path.resolve(kbDir, ref), "utf8").includes(askMarker(slot, target)),
     briefExists: (sha) => kbFiles.briefExists(kbDir, sha),
   });
+  const briefOrder = questions.map((q) => slotKey(q.slot, q.target));
+  const calibrated = isCalibrated(fixture.rankings);
+  const separation = goalSeparation(levelsByGoal, briefOrder, calibrated);
   const ranking = [...levelsByGoal.entries()]
     .map(([id, levels]) => {
       const session = id === goal.id;
-      return scoreRanking(getGoal(id), levels, events, { session, provisional: session && goal.provisional });
+      return scoreRanking({
+        goal: getGoal(id),
+        levels,
+        events,
+        briefOrder,
+        session,
+        provisional: session && goal.provisional,
+        calibrated,
+        placedBy: fixture.rankings!.rankings[id].placed_by,
+      });
     })
     .sort((a, b) => Number(b.session) - Number(a.session));
   const goalLabel = goal.provisional ? `${goal.id} (PROVISIONAL: no goal set; default proposed by ${DEFAULT_GOAL.proposedBy}, undecided)` : goal.id;
   const text = [
     formatReport(report, { fixture: fixture.name, interviewer: interviewer.name, goal: goalLabel, cli: cli.version, skill: skillSha }),
-    ranking.length > 0 ? formatRanking(ranking) : `ranking: ${fixture.name} has no goals.yaml`,
+    ranking.length > 0 ? formatRanking(ranking, separation) : `ranking: ${fixture.name} has no goals.yaml`,
     ...(ranking.length > 0 && !ranking[0].session ? [`  session goal ${goal.id} is not ranked in ${fixture.name}/goals.yaml`] : []),
   ].join("\n");
 
   if (options.outDir) {
     fs.mkdirSync(options.outDir, { recursive: true });
-    fs.writeFileSync(path.join(options.outDir, "run.json"), `${JSON.stringify({ fixture: fixture.name, interviewer: interviewer.name, goal, cli: cli.version, skillSha, questions, events, report, ranking }, null, 2)}\n`);
+    fs.writeFileSync(path.join(options.outDir, "run.json"), `${JSON.stringify({ fixture: fixture.name, interviewer: interviewer.name, goal, cli: cli.version, skillSha, questions, events, report, ranking, separation }, null, 2)}\n`);
     fs.writeFileSync(path.join(options.outDir, "report.txt"), `${text}\n`);
     fs.copyFileSync(evidencePath, path.join(options.outDir, "transcript.md"));
   }
-  return { workDir, kbDir, evidencePath, skillSha, questions, events, report, goal, ranking, text };
+  return { workDir, kbDir, evidencePath, skillSha, questions, events, report, goal, ranking, separation, text };
 }

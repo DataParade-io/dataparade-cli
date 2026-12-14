@@ -1,11 +1,13 @@
 # Where each acme-bookshop question sits for each session goal, highest level first. Ids are
 # answer-key ids. Levels come from the goal's priority system in
-# tests/eval/interview-kb/goals.json. These placements are a first draft for review, not a
-# decided rubric: the notes say why each one is where it is.
+# tests/eval/interview-kb/goals.json. Every placement below is an agent's draft (placed_by: agent),
+# not a decided rubric: the notes say why each one is where it is. Ranking scores are not evidence
+# about any goal until a person replaces at least one ranking and sets placed_by: person.
 fixture: acme-bookshop
 
 rankings:
   aws-well-architected:
+    placed_by: agent
     notes: >-
       A review starts by defining the workload (scope, boundary). Not knowing what data reaches
       Stripe and SendGrid is a high-risk issue under SEC07 (data classification). Unknown purpose
@@ -17,6 +19,7 @@ rankings:
       no_risk: [web-user-kind]
 
   owasp-threat-model:
+    placed_by: agent
     notes: >-
       "What are we working on?" and the trust boundary come first. Payment and identity data
       crossing to Stripe is high impact; the email to SendGrid and who the external user is are
@@ -29,6 +32,7 @@ rankings:
       note: [api-duplicate-name]
 
   cookie-audit:
+    placed_by: agent
     notes: >-
       Cookies are set in the browser: scope and who visits the web shop come first. The boundary
       matters only to know which services serve pages. The server-to-server flows to Stripe and
@@ -39,6 +43,7 @@ rankings:
       out_of_scope: [api-stripe-categories, api-stripe-purpose, worker-stripe-categories, worker-stripe-purpose, api-sendgrid-categories, api-sendgrid-purpose, api-duplicate-name]
 
   a0-data-flow-privacy:
+    placed_by: agent
     notes: >-
       The skill's own order for an A0 data-flow projection: scope, then which personal data leaves
       the system, then why, then context (actor kind, duplicate names).
