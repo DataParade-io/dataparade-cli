@@ -1,0 +1,69 @@
+# Deterministic interview eval on `kb brief` / `kb land` over Facts.
+#
+# Scripted interviewers interview a scripted stakeholder about the synthetic acme-bookshop
+# fixture, through the pinned published CLI (tests/eval/interview-kb/cli-pin.json, installed into
+# .eval-cli/ with its integrity checked). No model is called and no secrets are used; the live
+# mode (pnpm run eval:interview-kb:live) is opt-in and never runs here.
+
+name: interview-kb eval
+
+on:
+  pull_request:
+    branches: [develop, main]
+    paths:
+      - ".github/workflows/interview-kb-eval.yml"
+      - "tests/eval/interview-kb/**"
+      - "tests/fixtures/interview-kb/**"
+      - "tests/unit/eval/interview-kb.spec.ts"
+      - "scripts/install-eval-cli.mjs"
+      - "package.json"
+      - "pnpm-lock.yaml"
+  push:
+    branches: [develop, main]
+    paths:
+      - ".github/workflows/interview-kb-eval.yml"
+      - "tests/eval/interview-kb/**"
+      - "tests/fixtures/interview-kb/**"
+      - "tests/unit/eval/interview-kb.spec.ts"
+      - "scripts/install-eval-cli.mjs"
+      - "package.json"
+      - "pnpm-lock.yaml"
+
+permissions:
+  contents: read
+
+jobs:
+  eval:
+    name: eval:interview-kb
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install dependencies
+        run: pnpm install
+
+      - name: Install the pinned CLI
+        run: pnpm run eval:interview-kb:install-cli
+
+      - name: pnpm run eval:interview-kb
+        run: pnpm run eval:interview-kb
+        env:
+          EVAL_OUT_DIR: ${{ runner.temp }}/interview-kb
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: interview-kb-eval
+          path: ${{ runner.temp }}/interview-kb
+          if-no-files-found: ignore
