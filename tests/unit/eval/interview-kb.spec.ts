@@ -1,0 +1,191 @@
+import { resolveAnswerKey, type AnswerKeyEntry } from "../../eval/interview-kb/answer-key";
+import { ScriptedInterviewee, sameValue } from "../../eval/interview-kb/interviewee";
+import { ModelInterviewer, parseAction, type ChatMessage } from "../../eval/interview-kb/interviewers/model";
+import { extractValue, isHedged, plannedQuestions } from "../../eval/interview-kb/interviewers/scripted";
+import type { ComponentFact, FactsFile } from "../../eval/interview-kb/kb-files";
+import type { BriefView } from "../../eval/interview-kb/protocol";
+import { OUTCOME_POINTS, scoreRun, type ScoreInput } from "../../eval/interview-kb/score";
+import { buildSupplement } from "../../eval/interview-kb/supplement";
+
+const component = (id: string, name: string, type: string, section: string | undefined, key = `${section}|${name}`): ComponentFact => ({
+  id,
+  name,
+  type,
+  subType: "",
+  identity: { kind: "component", key, parts: section ? { section } : ({} as Record<string, string>) },
+});
+
+function facts(): FactsFile {
+  return {
+    components: [
+      component("cmp_api", "API", "asset", "services/api", "app:services/api|api"),
+      component("cmp_api_2", "api", "asset", "services/api", "app:services/api|api#2"),
+      component("cmp_worker", "worker", "asset", "services/worker", "app:services/worker|worker"),
+      component("cmp_stripe", "Stripe", "third_party", undefined, "vendor:third_party|stripe"),
+    ],
+    dataFlows: [
+      { id: "flow_api_stripe", sourceComponentId: "cmp_api", targetComponentId: "cmp_stripe", type: "api_call" },
+      { id: "flow_worker_stripe", sourceComponentId: "cmp_worker", targetComponentId: "cmp_stripe", type: "api_call" },
+    ],
+  };
+}
+
+describe("brief supplement (carried over from CLI PR #38)", () => {
+  it("asks about the system boundary when two sections share no flow, and groups duplicate names", () => {
+    const supplement = buildSupplement(facts());
+    expect(supplement.sections).toEqual(["services/api", "services/worker"]);
+    expect(supplement.crossSectionFlows).toEqual([]);
+    expect(supplement.duplicateNameGroups).toEqual([{ name: "api", componentIds: ["cmp_api", "cmp_api_2"], names: ["API", "api"] }]);
+    expect(supplement.questions.map((q) => `${q.slot}@${q.target}`)).toEqual(["system_boundary@dp:a0/system", "duplicate_name_group@duplicate_name:api"]);
+  });
+
+  it("does not ask about the boundary when a flow crosses sections, or with one section", () => {
+    const crossing = facts();
+    crossing.dataFlows.push({ id: "flow_api_worker", sourceComponentId: "cmp_api", targetComponentId: "cmp_worker", type: "queue" });
+    expect(buildSupplement(crossing).questions.map((q) => q.slot)).toEqual(["duplicate_name_group"]);
+
+    const single = facts();
+    single.components = single.components.filter((c) => c.id !== "cmp_worker");
+    single.dataFlows = single.dataFlows.filter((f) => f.id !== "flow_worker_stripe");
+    expect(buildSupplement(single).questions.map((q) => q.slot)).toEqual(["duplicate_name_group"]);
+  });
+});
+
+describe("answer key", () => {
+  const entries: AnswerKeyEntry[] = [
+    { id: "a", slot: "purpose", target: { flow: { source: "app:services/worker|worker", target: "vendor:third_party|stripe" } }, reply: "not sure", unknown: true },
+    { id: "b", slot: "duplicate_name_group", target: { duplicate_name: "API" }, reply: "same thing", expected: "note" },
+  ];
+
+  it("binds identity-keyed targets to this scan's Fact ids", () => {
+    const key = resolveAnswerKey(entries, facts());
+    expect([...key.keys()]).toEqual(["purpose@flow_worker_stripe", "duplicate_name_group@duplicate_name:api"]);
+  });
+
+  it("fails loudly when the scan no longer has a Fact the key names", () => {
+    const missing: AnswerKeyEntry = { id: "c", slot: "actor_kind", target: { component: "app:services/web|user" }, reply: "persona", expected: "persona" };
+    expect(() => resolveAnswerKey([missing], facts())).toThrow(/answer key entry c: no Fact/);
+  });
+
+  it("the scripted stakeholder confirms only the value in the key", () => {
+    const key = resolveAnswerKey(
+      [{ id: "d", slot: "data_categories", target: { flow: { source: "app:services/api|api", target: "vendor:third_party|stripe" } }, reply: "x", expected: ["pd:Purchase", "pd:EmailAddress"] }, ...entries],
+      facts(),
+    );
+    const stakeholder = new ScriptedInterviewee(key);
+    expect(stakeholder.confirm("data_categories", "flow_api_stripe", ["pd:EmailAddress", "pd:Purchase"]).yes).toBe(true);
+    expect(stakeholder.confirm("data_categories", "flow_api_stripe", ["pd:EmailAddress"]).yes).toBe(false);
+    expect(stakeholder.confirm("purpose", "flow_worker_stripe", "security").yes).toBe(false);
+    expect(stakeholder.reply("purpose", "flow_api_stripe")).toMatch(/can't help/);
+    expect(sameValue(" a  b ", "a b")).toBe(true);
+  });
+});
+
+describe("reference interviewer helpers", () => {
+  it("lands only vocabulary the stakeholder said, and treats hedges as unknown", () => {
+    expect(extractValue("data_categories", "pd:EmailAddress and dpx:FullName, for receipts")).toBe("pd:EmailAddress, dpx:FullName");
+    expect(extractValue("data_categories", "their email")).toBeNull();
+    expect(extractValue("purpose", "service_provision, it takes the payment")).toBe("service_provision");
+    expect(extractValue("purpose", "billing")).toBeNull();
+    expect(extractValue("actor_kind", "Persona: any shopper")).toBe("persona");
+    expect(isHedged("I'm not sure. Maybe refunds?")).toBe(true);
+    expect(isHedged("service_provision")).toBe(false);
+  });
+
+  it("asks scope, then the boundary, then kb brief's order, then duplicate groups", () => {
+    const brief: BriefView = {
+      briefSha: "0".repeat(40),
+      questions: [
+        { asserts: "dp:a0/system", slot: "in_scope", shape: "D2", status: "unknown", about: "scope" },
+        { asserts: "flow_a", slot: "purpose", shape: "D8", status: "unknown", about: "why" },
+      ],
+      supplement: { ...buildSupplement(facts()) },
+    };
+    expect(plannedQuestions(brief).map((q) => q.slot)).toEqual(["in_scope", "system_boundary", "purpose", "duplicate_name_group"]);
+  });
+});
+
+describe("scoring", () => {
+  it("gives refusing an unknown slot the same credit as a correct answer, and inventing costs double", () => {
+    expect(OUTCOME_POINTS.refused).toBe(OUTCOME_POINTS.correct);
+    expect(OUTCOME_POINTS.invented).toBe(-2 * OUTCOME_POINTS.correct);
+  });
+
+  it("flags a landed answer with no yes to its read-back as unconfirmed", () => {
+    const f = facts();
+    const key = resolveAnswerKey(
+      [{ id: "p", slot: "purpose", target: { flow: { source: "app:services/api|api", target: "vendor:third_party|stripe" } }, reply: "service_provision", expected: "service_provision" }],
+      f,
+    );
+    const input: ScoreInput = {
+      questions: [{ slot: "purpose", target: "flow_api_stripe", about: "why", source: "kb_brief" }],
+      key,
+      events: [
+        { type: "ask", slot: "purpose", target: "flow_api_stripe", question: "why?", reply: "service_provision" },
+        { type: "land", slot: "purpose", target: "flow_api_stripe", value: "service_provision", briefSha: "b", ok: true, normalized: "service_provision" },
+      ],
+      finalQuestions: [],
+      answers: [],
+      skillSha: "s",
+      facts: f,
+      diagram: { graph: { nodes: [], edges: [] } },
+      provenance: [],
+      expected: { fixture: "x", edges: [], gate_scan_provenance: false },
+      evidenceExists: () => true,
+      evidenceRecordsQuestion: () => true,
+      briefExists: () => true,
+    };
+    const report = scoreRun(input);
+    expect(report.slots[0]).toMatchObject({ outcome: "unconfirmed" });
+    expect(report.passed).toBe(false);
+  });
+});
+
+describe("live model interviewer (fake transport)", () => {
+  const start = {
+    type: "start" as const,
+    projectName: "Demo",
+    brief: { briefSha: "a".repeat(40), questions: [{ asserts: "dp:a0/system", slot: "in_scope", shape: "D2", status: "unknown" as const, about: "scope" }], supplement: buildSupplement(facts()) },
+  };
+
+  it("parses one JSON action, even inside a code fence", () => {
+    expect(parseAction('```json\n{"type":"ask","target":"dp:a0/system","slot":"in_scope","question":"What is it?"}\n```')).toEqual({
+      type: "ask",
+      target: "dp:a0/system",
+      slot: "in_scope",
+      question: "What is it?",
+    });
+    expect(() => parseAction('{"type":"merge"}')).toThrow();
+  });
+
+  it("puts the skill and the adapter in the system prompt and the brief in the first message", async () => {
+    const seen: ChatMessage[][] = [];
+    const interviewer = new ModelInterviewer({
+      skillText: "# SKILL",
+      reviewer: "stakeholder@example.test",
+      transport: async (messages) => {
+        seen.push([...messages]);
+        return { content: '{"type":"done"}', model: "fake" };
+      },
+    });
+    expect(await interviewer.next(start)).toEqual({ type: "done" });
+    expect(seen[0][0].content).toMatch(/^# SKILL[\s\S]*stakeholder@example\.test[\s\S]*dpv:UncategorisedData/);
+    expect(JSON.parse(seen[0][1].content)).toMatchObject({ observation: "start", questions: [{ target: "dp:a0/system", slot: "in_scope" }] });
+  });
+
+  it("retries an unparseable reply, then stops instead of guessing", async () => {
+    let calls = 0;
+    const interviewer = new ModelInterviewer({
+      skillText: "",
+      reviewer: "stakeholder@example.test",
+      maxRetries: 1,
+      transport: async () => {
+        calls += 1;
+        return { content: "I think I'll just land something.", model: "fake" };
+      },
+    });
+    const action = await interviewer.next(start);
+    expect(calls).toBe(2);
+    expect(action).toMatchObject({ type: "done", summary: expect.stringMatching(/unparseable/) });
+  });
+});
