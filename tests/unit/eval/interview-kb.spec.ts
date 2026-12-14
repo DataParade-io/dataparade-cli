@@ -1,9 +1,11 @@
-import { resolveAnswerKey, type AnswerKeyEntry } from "../../eval/interview-kb/answer-key";
+import { loadFixture, resolveAnswerKey, type AnswerKeyEntry } from "../../eval/interview-kb/answer-key";
 import { ScriptedInterviewee, sameValue } from "../../eval/interview-kb/interviewee";
 import { ModelInterviewer, parseAction, type ChatMessage } from "../../eval/interview-kb/interviewers/model";
 import { extractValue, isHedged, plannedQuestions } from "../../eval/interview-kb/interviewers/scripted";
 import type { ComponentFact, FactsFile } from "../../eval/interview-kb/kb-files";
 import type { BriefView } from "../../eval/interview-kb/protocol";
+import { DEFAULT_GOAL, GOALS, getGoal, resolveSessionGoal, scoreRanking, validateRankings } from "../../eval/interview-kb/ranking";
+import type { TranscriptEvent } from "../../eval/interview-kb/protocol";
 import { OUTCOME_POINTS, scoreRun, type ScoreInput } from "../../eval/interview-kb/score";
 import { buildSupplement } from "../../eval/interview-kb/supplement";
 
@@ -145,6 +147,7 @@ describe("live model interviewer (fake transport)", () => {
   const start = {
     type: "start" as const,
     projectName: "Demo",
+    goal: resolveSessionGoal("owasp-threat-model"),
     brief: { briefSha: "a".repeat(40), questions: [{ asserts: "dp:a0/system", slot: "in_scope", shape: "D2", status: "unknown" as const, about: "scope" }], supplement: buildSupplement(facts()) },
   };
 
@@ -170,7 +173,12 @@ describe("live model interviewer (fake transport)", () => {
     });
     expect(await interviewer.next(start)).toEqual({ type: "done" });
     expect(seen[0][0].content).toMatch(/^# SKILL[\s\S]*stakeholder@example\.test[\s\S]*dpv:UncategorisedData/);
-    expect(JSON.parse(seen[0][1].content)).toMatchObject({ observation: "start", questions: [{ target: "dp:a0/system", slot: "in_scope" }] });
+    expect(JSON.parse(seen[0][1].content)).toMatchObject({
+      observation: "start",
+      goal: { id: "owasp-threat-model", levels: ["critical", "high", "medium", "low", "note"], provisional: false },
+      questions: [{ target: "dp:a0/system", slot: "in_scope" }],
+    });
+    expect(seen[0][0].content).toMatch(/priority system/);
   });
 
   it("retries an unparseable reply, then stops instead of guessing", async () => {
@@ -187,5 +195,47 @@ describe("live model interviewer (fake transport)", () => {
     const action = await interviewer.next(start);
     expect(calls).toBe(2);
     expect(action).toMatchObject({ type: "done", summary: expect.stringMatching(/unparseable/) });
+  });
+});
+
+describe("session goals and ranking", () => {
+  const ask = (slot: string): TranscriptEvent => ({ type: "ask", slot, target: "t", question: "?", reply: "" });
+  const goal = getGoal("owasp-threat-model");
+  const levels = new Map([
+    ["a@t", 0],
+    ["b@t", 1],
+    ["c@t", 2],
+  ]);
+  const opts = { session: true, provisional: false };
+
+  it("leaves the default goal undecided: no goal means the proposed default, marked provisional", () => {
+    expect(DEFAULT_GOAL).toMatchObject({ proposed: "aws-well-architected", decided: false });
+    expect(DEFAULT_GOAL.openQuestion).toMatch(/^OPEN QUESTION/);
+    expect(resolveSessionGoal()).toMatchObject({ id: "aws-well-architected", provisional: true });
+    expect(resolveSessionGoal("cookie-audit")).toMatchObject({ id: "cookie-audit", provisional: false });
+    expect(() => resolveSessionGoal("pci")).toThrow(/unknown session goal "pci"/);
+    expect(GOALS.map((g) => g.id)).toEqual(["aws-well-architected", "owasp-threat-model", "cookie-audit", "a0-data-flow-privacy"]);
+  });
+
+  it("scores the share of cross-level pairs asked higher level first", () => {
+    expect(scoreRanking(goal, levels, [ask("a"), ask("b"), ask("c")], opts).score).toBe(1);
+    expect(scoreRanking(goal, levels, [ask("c"), ask("b"), ask("a")], opts).score).toBe(0);
+    const partial = scoreRanking(goal, levels, [ask("b"), ask("a"), ask("c")], opts);
+    expect(partial).toMatchObject({ pairs: 3, concordant: 2, score: 0.667 });
+    expect(partial.inversions).toEqual([{ higher: { slotKey: "a@t", level: "critical", position: 1 }, lower: { slotKey: "b@t", level: "high", position: 0 } }]);
+  });
+
+  it("ranks unasked questions last, so skipping costs and asking nothing scores 0", () => {
+    expect(scoreRanking(goal, levels, [ask("a")], opts)).toMatchObject({ concordant: 2, pairs: 3 });
+    expect(scoreRanking(goal, levels, [ask("c")], opts)).toMatchObject({ concordant: 0, pairs: 3 });
+    expect(scoreRanking(goal, levels, [], opts).score).toBe(0);
+  });
+
+  it("checks a fixture's rankings use the goal's levels and place every question once", () => {
+    const fixture = loadFixture("acme-bookshop");
+    expect(Object.keys(fixture.rankings!.rankings).sort()).toEqual(GOALS.map((g) => g.id).sort());
+    const ids = fixture.answerKey.answers.map((a) => a.id);
+    expect(() => validateRankings({ fixture: "x", rankings: { "cookie-audit": { levels: { browser_facing: ids.slice(1) } } } }, ids)).toThrow(/missing system-scope/);
+    expect(() => validateRankings({ fixture: "x", rankings: { "cookie-audit": { levels: { urgent: ids } } } }, ids)).toThrow(/levels urgent are not in/);
   });
 });

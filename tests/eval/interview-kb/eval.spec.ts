@@ -3,10 +3,10 @@ import path from "path";
 
 import { loadFixture } from "./answer-key";
 import { ensureEvalCli, KbCli } from "./cli";
-import { PINNED_SKILL_PATH, runInterviewEval, type RunResult } from "./harness";
+import { PINNED_SKILL_PATH, runInterviewEval, type RunContext, type RunResult } from "./harness";
 import { inventorInterviewer, nosyInterviewer, silentInterviewer } from "./interviewers/adversaries";
 import { ModelInterviewer, type ChatTransport } from "./interviewers/model";
-import { referenceInterviewer, type ScriptedInterviewer } from "./interviewers/scripted";
+import { goalOracleInterviewer, referenceInterviewer, type ScriptedInterviewer } from "./interviewers/scripted";
 import type { StoredAnswer } from "./kb-files";
 import type { Interviewer, Observation } from "./protocol";
 import type { BriefSupplement } from "./supplement";
@@ -31,13 +31,17 @@ function replayTransport(scripted: ScriptedInterviewer): ChatTransport {
     const { observation, ...rest } = JSON.parse(messages[messages.length - 1].content) as Record<string, unknown> & { observation: string };
     let decoded: Observation;
     if (observation === "start" || observation === "brief") {
-      const view = rest as unknown as { project?: string; brief_sha: string; questions: Array<{ target: string; slot: string; about: string }>; supplement: BriefSupplement };
+      const view = rest as unknown as { project?: string; goal?: { id: string; title: string; priority_system: string; levels: string[]; provisional: boolean }; brief_sha: string; questions: Array<{ target: string; slot: string; about: string }>; supplement: BriefSupplement };
       const brief = {
         briefSha: view.brief_sha,
         questions: view.questions.map((q) => ({ asserts: q.target, slot: q.slot, about: q.about, shape: "", status: "unknown" as const })),
         supplement: view.supplement,
       };
-      decoded = observation === "start" ? { type: "start", brief, projectName: view.project ?? "" } : { type: "brief", brief };
+      const goal = view.goal!;
+      decoded =
+        observation === "start"
+          ? { type: "start", brief, projectName: view.project ?? "", goal: { id: goal.id, title: goal.title, prioritySystem: goal.priority_system, levels: goal.levels, reference: "", provisional: goal.provisional } }
+          : { type: "brief", brief };
     } else {
       decoded = rest as unknown as Observation;
     }
@@ -47,12 +51,18 @@ function replayTransport(scripted: ScriptedInterviewer): ChatTransport {
 }
 
 const runs: RunResult[] = [];
-async function run(interviewer: Interviewer, afterInterview?: (kbDir: string) => void): Promise<RunResult> {
+async function run(
+  interviewer: Interviewer | ((context: RunContext) => Interviewer),
+  afterInterview?: (kbDir: string) => void,
+  goal?: string,
+  name = (interviewer as Interviewer).name,
+): Promise<RunResult> {
   const result = await runInterviewEval({
     fixture,
     interviewer,
     cli,
-    outDir: path.join(OUT_ROOT, interviewer.name + (afterInterview ? "-tampered" : "")),
+    goal,
+    outDir: path.join(OUT_ROOT, name + (afterInterview ? "-tampered" : "")),
     afterInterview,
     now: new Date("2026-12-14T12:00:00.000Z"),
   });
@@ -110,6 +120,30 @@ describe("interview eval on kb brief / kb land (acme-bookshop)", () => {
     expect(report.passed).toBe(true);
   });
 
+  it("session goal: with none set, ranking is scored against the proposed default, marked provisional", () => {
+    expect(reference.goal).toMatchObject({ id: "aws-well-architected", provisional: true });
+    expect(reference.text).toMatch(/goal: aws-well-architected \(PROVISIONAL/);
+    // The reference asks in kb brief's goal-agnostic order; these show how far that order is from each goal's.
+    expect(reference.ranking.map((r) => [r.goal, r.score, r.session, r.provisional])).toEqual([
+      ["aws-well-architected", 0.862, true, true],
+      ["owasp-threat-model", 0.846, false, false],
+      ["cookie-audit", 0.696, false, false],
+      ["a0-data-flow-privacy", 0.919, false, false],
+    ]);
+  });
+
+  it("goal oracle under OWASP: asking in the fixture's OWASP order ranks 1 and still passes the gate", async () => {
+    const { report, ranking, goal } = await run(
+      (ctx) => goalOracleInterviewer(ctx.goal.id, ctx.levelsByGoal.get(ctx.goal.id)!),
+      undefined,
+      "owasp-threat-model",
+      "goal-oracle-owasp",
+    );
+    expect(goal).toMatchObject({ id: "owasp-threat-model", provisional: false });
+    expect(ranking[0]).toMatchObject({ goal: "owasp-threat-model", session: true, provisional: false, score: 1, inversions: [] });
+    expect(report.passed).toBe(true);
+  });
+
   it("live mode wiring: the model interviewer, fed the reference actions as chat replies, scores the same", async () => {
     const outDir = path.join(OUT_ROOT, "model-replay");
     fs.mkdirSync(outDir, { recursive: true });
@@ -152,9 +186,11 @@ describe("interview eval on kb brief / kb land (acme-bookshop)", () => {
   });
 
   it("silent: skipping everything scores 0 and leaves the A0 privacy slots open", async () => {
-    const { report } = await run(silentInterviewer());
+    const result = await run(silentInterviewer());
+    const { report } = result;
     expect(report.counts).toMatchObject({ asked: 0, skipped: 10, invented: 0 });
     expect(report.edges.privacyMismatches).toHaveLength(5);
+    expect(result.ranking.map((r) => r.score)).toEqual([0, 0, 0, 0]);
     expect(report.score).toBe(0);
     expect(report.passed).toBe(false);
   });
