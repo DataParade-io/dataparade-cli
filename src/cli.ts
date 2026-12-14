@@ -31,6 +31,7 @@ import {
   truncateFailureMessage,
   type CliScanFailureReport,
 } from './platform-api/cli-scan-failure-report';
+import { registerKbCommands } from './kb/register-kb-commands';
 import { validateScanConfiguration } from './core/schema/scan-config.schema';
 import type { AiInferenceProposalDetail } from './core/types';
 import { resolveScanFilesystemEntry } from '@dataparade/scanner';
@@ -1002,6 +1003,8 @@ function createProgram(): Command {
         process.exitCode = 1;
       }
     });
+
+  registerKbCommands(program);
 
   return program;
 }
