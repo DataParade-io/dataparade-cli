@@ -1,0 +1,40 @@
+{
+  "$comment": "Session goals for interview gap ranking. A goal names the priority system that orders the open questions; each fixture's goals.yaml places its questions on the goal's levels, highest first. There is no goal engine yet: kb brief does not take a goal, and the eval only scores the order an interviewer asked in.",
+  "defaultGoal": {
+    "proposed": "aws-well-architected",
+    "proposedBy": "Ryan",
+    "decided": false,
+    "issue": "DPKB-80a242",
+    "openQuestion": "OPEN QUESTION: is the AWS Well-Architected interview a good default when no session goal is set? It is undecided for privacy and data-flow work, where a0-data-flow-privacy is the alternative. Until this is decided, runs without a goal are ranked against the proposed default and reported as provisional."
+  },
+  "goals": [
+    {
+      "id": "aws-well-architected",
+      "title": "AWS Well-Architected interview",
+      "prioritySystem": "Well-Architected review risk: high-risk issue, medium-risk issue, no issue",
+      "levels": ["high_risk", "medium_risk", "no_risk"],
+      "reference": "https://docs.aws.amazon.com/wellarchitected/latest/framework/welcome.html"
+    },
+    {
+      "id": "owasp-threat-model",
+      "title": "OWASP threat modeling",
+      "prioritySystem": "OWASP Risk Rating Methodology severity (likelihood x impact): critical, high, medium, low, note",
+      "levels": ["critical", "high", "medium", "low", "note"],
+      "reference": "https://owasp.org/www-community/OWASP_Risk_Rating_Methodology"
+    },
+    {
+      "id": "cookie-audit",
+      "title": "Cookie audit",
+      "prioritySystem": "Relevance to browser storage and consent: browser-facing, supporting, out of scope",
+      "levels": ["browser_facing", "supporting", "out_of_scope"],
+      "reference": "https://eur-lex.europa.eu/eli/dir/2002/58/oj"
+    },
+    {
+      "id": "a0-data-flow-privacy",
+      "title": "A0 data-flow privacy (the interview skill's own purpose)",
+      "prioritySystem": "A0 data-flow mode: scope, personal data leaving the system, purpose, context",
+      "levels": ["scope", "personal_data", "purpose", "context"],
+      "reference": "https://w3c.github.io/dpv/"
+    }
+  ]
+}

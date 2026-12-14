@@ -1,0 +1,1 @@
+{ "name": "acme-bookshop", "private": true, "workspaces": ["services/*"] }

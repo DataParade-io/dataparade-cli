@@ -1,0 +1,35 @@
+# Expected A0 projection (kb project, data-flow mode) after a perfect interview with the pinned
+# answer key. Edges are matched by the identity keys of their endpoints. null means the slot stays
+# open: the stakeholder did not know it, or the brief does not ask about it.
+fixture: acme-bookshop
+
+edges:
+  - source: "app:services/api|asset|api|services/api/src/server.ts|api"
+    target: "vendor:third_party|sendgrid"
+    dataCategories: ["dpx:FullName", "pd:EmailAddress"]
+    purpose: service_provision
+  - source: "app:services/api|asset|api|services/api/src/server.ts|api"
+    target: "vendor:third_party|stripe"
+    dataCategories: ["pd:EmailAddress", "pd:Purchase"]
+    purpose: service_provision
+  - source: "app:services/worker|asset|application||worker"
+    target: "vendor:third_party|stripe"
+    dataCategories: ["pd:Transaction"]
+    purpose: null
+  - source: "app:services/web|actor|customer||user"
+    target: "app:services/web|asset|application|services/web/package.json|web"
+    dataCategories: null
+    purpose: null
+  - source: "app:services/api|asset|api|services/api/src/server.ts|api#2"
+    target: "app:services/api|asset|api|services/api/src/server.ts|api"
+    dataCategories: null
+    purpose: null
+  - source: "app:services/api|asset|api|services/api/src/server.ts|api#2"
+    target: "app:services/api|asset|database|services/api/package.json|pg"
+    dataCategories: null
+    purpose: null
+
+# Gate on scan-seeded Facts that have no PROV derivation in provenance.jsonld. Off: the scanner
+# injects some flows (a web user, a duplicate's self-link) without a source region or rule, and
+# that is a scanner question, not an interview one. The count is always reported.
+gate_scan_provenance: false
