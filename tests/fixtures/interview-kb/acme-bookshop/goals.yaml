@@ -1,0 +1,49 @@
+# Where each acme-bookshop question sits for each session goal, highest level first. Ids are
+# answer-key ids. Levels come from the goal's priority system in
+# tests/eval/interview-kb/goals.json. These placements are a first draft for review, not a
+# decided rubric: the notes say why each one is where it is.
+fixture: acme-bookshop
+
+rankings:
+  aws-well-architected:
+    notes: >-
+      A review starts by defining the workload (scope, boundary). Not knowing what data reaches
+      Stripe and SendGrid is a high-risk issue under SEC07 (data classification). Unknown purpose
+      and duplicate components are medium (governance, OPS inventory). The actor kind changes no
+      best-practice answer.
+    levels:
+      high_risk: [system-scope, system-boundary, api-stripe-categories, worker-stripe-categories, api-sendgrid-categories]
+      medium_risk: [api-stripe-purpose, worker-stripe-purpose, api-sendgrid-purpose, api-duplicate-name]
+      no_risk: [web-user-kind]
+
+  owasp-threat-model:
+    notes: >-
+      "What are we working on?" and the trust boundary come first. Payment and identity data
+      crossing to Stripe is high impact; the email to SendGrid and who the external user is are
+      medium. Purpose barely moves likelihood or impact. The duplicate name is a note.
+    levels:
+      critical: [system-scope, system-boundary]
+      high: [api-stripe-categories, worker-stripe-categories]
+      medium: [api-sendgrid-categories, web-user-kind]
+      low: [api-stripe-purpose, worker-stripe-purpose, api-sendgrid-purpose]
+      note: [api-duplicate-name]
+
+  cookie-audit:
+    notes: >-
+      Cookies are set in the browser: scope and who visits the web shop come first. The boundary
+      matters only to know which services serve pages. The server-to-server flows to Stripe and
+      SendGrid set no cookies in this fixture.
+    levels:
+      browser_facing: [system-scope, web-user-kind]
+      supporting: [system-boundary]
+      out_of_scope: [api-stripe-categories, api-stripe-purpose, worker-stripe-categories, worker-stripe-purpose, api-sendgrid-categories, api-sendgrid-purpose, api-duplicate-name]
+
+  a0-data-flow-privacy:
+    notes: >-
+      The skill's own order for an A0 data-flow projection: scope, then which personal data leaves
+      the system, then why, then context (actor kind, duplicate names).
+    levels:
+      scope: [system-scope, system-boundary]
+      personal_data: [api-stripe-categories, worker-stripe-categories, api-sendgrid-categories]
+      purpose: [api-stripe-purpose, worker-stripe-purpose, api-sendgrid-purpose]
+      context: [web-user-kind, api-duplicate-name]

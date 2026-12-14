@@ -1,4 +1,5 @@
 import type { BriefQuestion } from "./cli";
+import type { ResolvedSessionGoal } from "./ranking";
 import type { BriefSupplement } from "./supplement";
 
 /**
@@ -25,7 +26,7 @@ export interface BriefView {
 }
 
 export type Observation =
-  | { type: "start"; brief: BriefView; projectName: string }
+  | { type: "start"; brief: BriefView; projectName: string; goal: ResolvedSessionGoal }
   | { type: "brief"; brief: BriefView }
   | { type: "reply"; text: string }
   | { type: "confirmation"; yes: boolean; text: string }

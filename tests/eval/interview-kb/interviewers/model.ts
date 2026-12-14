@@ -52,6 +52,8 @@ export function adapterPrompt(reviewer: string): string {
     `Allowed values: purpose is one of ${vocabulary.purposes.join(", ")}; actor_kind is one of ${vocabulary.actorKinds.join(", ")};`,
     `data_categories is one or more W3C DPV, DPV-PD or dpx concepts (e.g. pd:EmailAddress, dpx:FullName), comma-separated, or ${vocabulary.uncategorisedDataCategory} when none fits;`,
     "in_scope is the stakeholder's own sentence. This replaces the category list in the skill text.",
+    "",
+    "The start observation names the session goal and its priority system, with its levels highest first. Ask the open questions in the order that priority system gives them for this project: what matters most to the goal first. When `goal.provisional` is true, no goal was set and the harness supplied a default.",
   ].join("\n");
 }
 
@@ -60,7 +62,18 @@ function describeObservation(observation: Observation): string {
     const { brief } = observation;
     return JSON.stringify({
       observation: observation.type,
-      ...(observation.type === "start" ? { project: observation.projectName } : {}),
+      ...(observation.type === "start"
+        ? {
+            project: observation.projectName,
+            goal: {
+              id: observation.goal.id,
+              title: observation.goal.title,
+              priority_system: observation.goal.prioritySystem,
+              levels: observation.goal.levels,
+              provisional: observation.goal.provisional,
+            },
+          }
+        : {}),
       brief_sha: brief.briefSha,
       questions: brief.questions.map((q) => ({ target: q.asserts, slot: q.slot, about: q.about })),
       supplement: { questions: brief.supplement.questions },

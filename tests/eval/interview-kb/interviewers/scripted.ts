@@ -122,3 +122,19 @@ export function referenceInterviewer(): ScriptedInterviewer {
     yield { type: "done", summary: "No open questions left." };
   });
 }
+
+/**
+ * Test oracle, not a skill: asks in the fixture's own ranking for the session goal, to show the
+ * ranking score can reach 1. Real interviewers never see the fixture's levels.
+ */
+export function goalOracleInterviewer(goalId: string, levels: Map<string, number>): ScriptedInterviewer {
+  return new ScriptedInterviewer(`goal-oracle:${goalId}`, function* (start) {
+    const level = (q: PlannedQuestion) => levels.get(`${q.slot}@${q.target}`) ?? Number.POSITIVE_INFINITY;
+    const ordered = plannedQuestions(start.brief)
+      .map((q, i) => ({ q, i }))
+      .sort((a, b) => level(a.q) - level(b.q) || a.i - b.i)
+      .map(({ q }) => q);
+    for (const q of ordered) yield* interviewSlot(q);
+    yield { type: "done", summary: "No open questions left." };
+  });
+}

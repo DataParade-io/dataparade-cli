@@ -4,6 +4,7 @@ import YAML from "yaml";
 import { z } from "zod";
 
 import type { FactsFile } from "./kb-files";
+import { fixtureRankingsSchema, validateRankings, type FixtureRankings } from "./ranking";
 import { duplicateGroupTarget, SYSTEM_TARGET } from "./supplement";
 import vocabulary from "./vocabulary.json";
 
@@ -57,6 +58,8 @@ export interface Fixture {
   projectDir: string;
   answerKey: z.infer<typeof answerKeySchema>;
   expected: ExpectedProjection;
+  /** goals.yaml: per-goal question levels; absent when the fixture ranks no goals. */
+  rankings?: FixtureRankings;
 }
 
 export const FIXTURES_DIR = path.resolve(__dirname, "../../fixtures/interview-kb");
@@ -64,12 +67,16 @@ export const FIXTURES_DIR = path.resolve(__dirname, "../../fixtures/interview-kb
 export function loadFixture(name: string, fixturesDir = FIXTURES_DIR): Fixture {
   const dir = path.join(fixturesDir, name);
   const read = (file: string) => YAML.parse(fs.readFileSync(path.join(dir, file), "utf8")) as unknown;
+  const answerKey = answerKeySchema.parse(read("answer-key.yaml"));
+  const rankings = fs.existsSync(path.join(dir, "goals.yaml")) ? fixtureRankingsSchema.parse(read("goals.yaml")) : undefined;
+  if (rankings) validateRankings(rankings, answerKey.answers.map((a) => a.id));
   return {
     name,
     dir,
     projectDir: path.join(dir, "project"),
-    answerKey: answerKeySchema.parse(read("answer-key.yaml")),
+    answerKey,
     expected: expectedSchema.parse(read("expected.yaml")),
+    rankings,
   };
 }
 

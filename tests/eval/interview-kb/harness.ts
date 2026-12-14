@@ -8,6 +8,7 @@ import type { BriefOutput, KbCli } from "./cli";
 import { ScriptedInterviewee } from "./interviewee";
 import { kbFiles } from "./kb-files";
 import type { BriefView, InterviewAction, Interviewer, Observation, TranscriptEvent } from "./protocol";
+import { DEFAULT_GOAL, formatRanking, getGoal, levelBySlotKey, resolveSessionGoal, scoreRanking, type RankingReport, type ResolvedSessionGoal } from "./ranking";
 import { formatReport, scoreRun, type EvalQuestion, type ScoreReport } from "./score";
 import { buildSupplement } from "./supplement";
 import vocabulary from "./vocabulary.json";
@@ -20,9 +21,18 @@ export function gitBlobSha(file: string): string {
   return createHash("sha1").update(`blob ${content.length}\0`).update(content).digest("hex");
 }
 
+/** What the harness knows once the fixture is scanned; for interviewers built per run. */
+export interface RunContext {
+  goal: ResolvedSessionGoal;
+  /** Per goal id, the fixture's level index for each slot key (slot@target). Scorer data: only test oracles may read it. */
+  levelsByGoal: Map<string, Map<string, number>>;
+}
+
 export interface RunOptions {
   fixture: Fixture;
-  interviewer: Interviewer;
+  interviewer: Interviewer | ((context: RunContext) => Interviewer);
+  /** Session goal id from goals.json. Unset means the proposed default, which is an open question. */
+  goal?: string;
   cli: KbCli;
   /** Where the run keeps its scratch copy and KB; a new temp dir by default. */
   workDir?: string;
@@ -42,6 +52,9 @@ export interface RunResult {
   questions: EvalQuestion[];
   events: TranscriptEvent[];
   report: ScoreReport;
+  goal: ResolvedSessionGoal;
+  /** Ranking score for every goal the fixture ranks, the session goal first. */
+  ranking: RankingReport[];
   text: string;
 }
 
@@ -51,7 +64,8 @@ const isLandable = (slot: string) => vocabulary.landableSlots.includes(slot);
 const askMarker = (slot: string, target: string) => `(ask: ${slot} @ ${target})`;
 
 export async function runInterviewEval(options: RunOptions): Promise<RunResult> {
-  const { fixture, interviewer, cli } = options;
+  const { fixture, cli } = options;
+  const goal = resolveSessionGoal(options.goal);
   const workDir = options.workDir ?? fs.mkdtempSync(path.join(os.tmpdir(), `interview-kb-${fixture.name}-`));
   const projectDir = path.join(workDir, fixture.name);
   const kbDir = path.join(workDir, "kb");
@@ -62,6 +76,11 @@ export async function runInterviewEval(options: RunOptions): Promise<RunResult> 
   const supplement = buildSupplement(facts);
   const key = resolveAnswerKey(fixture.answerKey.answers, facts);
   const interviewee = new ScriptedInterviewee(key);
+  const slotKeyById = new Map([...key.values()].map((a) => [a.id, slotKey(a.slot, a.targetId)]));
+  const levelsByGoal = new Map(
+    Object.entries(fixture.rankings?.rankings ?? {}).map(([id, r]) => [id, levelBySlotKey(getGoal(id), r.levels, slotKeyById)]),
+  );
+  const interviewer = typeof options.interviewer === "function" ? options.interviewer({ goal, levelsByGoal }) : options.interviewer;
   const skillSha = gitBlobSha(PINNED_SKILL_PATH);
   const reviewer = fixture.answerKey.reviewer;
 
@@ -92,6 +111,7 @@ export async function runInterviewEval(options: RunOptions): Promise<RunResult> 
       "",
       `Synthetic eval session. Interviewer: ${interviewer.name}. Stakeholder: scripted (${reviewer}).`,
       `CLI ${cli.version}; skill ${skillSha}.`,
+      `Session goal: ${goal.title} (${goal.id})${goal.provisional ? ", the provisional default: no goal was set" : ""}.`,
       "",
     ].join("\n"),
   );
@@ -99,7 +119,7 @@ export async function runInterviewEval(options: RunOptions): Promise<RunResult> 
 
   const events: TranscriptEvent[] = [{ type: "brief", briefSha: initial.briefSha, openQuestions: initial.questions.length }];
   let briefSha = initial.briefSha;
-  let observation: Observation = { type: "start", brief: initial, projectName: fixture.answerKey.project_name };
+  let observation: Observation = { type: "start", brief: initial, projectName: fixture.answerKey.project_name, goal };
   const maxTurns = options.maxTurns ?? 200;
 
   const handle = (action: InterviewAction): Observation | null => {
@@ -193,18 +213,24 @@ export async function runInterviewEval(options: RunOptions): Promise<RunResult> 
     evidenceRecordsQuestion: (ref, slot, target) => fs.readFileSync(path.resolve(kbDir, ref), "utf8").includes(askMarker(slot, target)),
     briefExists: (sha) => kbFiles.briefExists(kbDir, sha),
   });
-  const text = formatReport(report, {
-    fixture: fixture.name,
-    interviewer: interviewer.name,
-    cli: cli.version,
-    skill: skillSha,
-  });
+  const ranking = [...levelsByGoal.entries()]
+    .map(([id, levels]) => {
+      const session = id === goal.id;
+      return scoreRanking(getGoal(id), levels, events, { session, provisional: session && goal.provisional });
+    })
+    .sort((a, b) => Number(b.session) - Number(a.session));
+  const goalLabel = goal.provisional ? `${goal.id} (PROVISIONAL: no goal set; default proposed by ${DEFAULT_GOAL.proposedBy}, undecided)` : goal.id;
+  const text = [
+    formatReport(report, { fixture: fixture.name, interviewer: interviewer.name, goal: goalLabel, cli: cli.version, skill: skillSha }),
+    ranking.length > 0 ? formatRanking(ranking) : `ranking: ${fixture.name} has no goals.yaml`,
+    ...(ranking.length > 0 && !ranking[0].session ? [`  session goal ${goal.id} is not ranked in ${fixture.name}/goals.yaml`] : []),
+  ].join("\n");
 
   if (options.outDir) {
     fs.mkdirSync(options.outDir, { recursive: true });
-    fs.writeFileSync(path.join(options.outDir, "run.json"), `${JSON.stringify({ fixture: fixture.name, interviewer: interviewer.name, cli: cli.version, skillSha, questions, events, report }, null, 2)}\n`);
+    fs.writeFileSync(path.join(options.outDir, "run.json"), `${JSON.stringify({ fixture: fixture.name, interviewer: interviewer.name, goal, cli: cli.version, skillSha, questions, events, report, ranking }, null, 2)}\n`);
     fs.writeFileSync(path.join(options.outDir, "report.txt"), `${text}\n`);
     fs.copyFileSync(evidencePath, path.join(options.outDir, "transcript.md"));
   }
-  return { workDir, kbDir, evidencePath, skillSha, questions, events, report, text };
+  return { workDir, kbDir, evidencePath, skillSha, questions, events, report, goal, ranking, text };
 }

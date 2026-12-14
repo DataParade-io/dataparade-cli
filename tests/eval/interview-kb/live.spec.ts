@@ -13,7 +13,8 @@ import { ModelInterviewer, openAiTransport } from "./interviewers/model";
  *   EVAL_INTERVIEW_LIVE=1 OPENAI_API_KEY=... pnpm run eval:interview-kb:live
  *
  * EVAL_INTERVIEW_MODEL picks the model, OPENAI_BASE_URL an OpenAI-compatible host,
- * EVAL_INTERVIEW_FIXTURE the fixture. The run's report, transcript and raw model log go to
+ * EVAL_INTERVIEW_FIXTURE the fixture, EVAL_INTERVIEW_GOAL the session goal (goals.json; unset
+ * means the proposed default, an open question). The run's report, transcript and raw model log go to
  * .eval-out/interview-kb/live-<model>-<timestamp>/.
  */
 const LIVE = process.env.EVAL_INTERVIEW_LIVE === "1";
@@ -38,7 +39,7 @@ const DEFAULT_MODEL = "gpt-5.6-luna";
       reviewer: fixture.answerKey.reviewer,
       logPath: path.join(outDir, "raw-model-log.jsonl"),
     });
-    const result = await runInterviewEval({ fixture, interviewer, cli: new KbCli(ensureEvalCli()), outDir, maxTurns: Number(process.env.EVAL_INTERVIEW_MAX_TURNS ?? 120) });
+    const result = await runInterviewEval({ fixture, interviewer, cli: new KbCli(ensureEvalCli()), goal: process.env.EVAL_INTERVIEW_GOAL || undefined, outDir, maxTurns: Number(process.env.EVAL_INTERVIEW_MAX_TURNS ?? 120) });
     console.log(`${result.text}\nreport: ${outDir}`);
     fs.rmSync(result.workDir, { recursive: true, force: true });
     if (process.env.EVAL_INTERVIEW_REQUIRE_PASS === "1") expect(result.report.passed).toBe(true);
